@@ -121,6 +121,33 @@
   z-index: 6;
 }
 
+/* 雨の日：火は消えて、湿った炭から灰色の煙が細く上がる */
+.camp-scene-rain .camp-flame {
+  animation: none;
+}
+.camp-scene-rain .camp-smoke {
+  bottom: 30px;
+  width: 10px;
+  height: 10px;
+  background: rgba(190, 195, 205, 0.45);
+  animation-duration: 3.6s;
+}
+.camp-scene-rain .camp-smoke-2 {
+  animation-delay: 1.2s;
+}
+.camp-smoke-3 {
+  left: 46%;
+  animation-delay: 2.4s;
+}
+.camp-scene-rain .camp-fire > svg {
+  filter: brightness(0.7) saturate(0.7);
+}
+.camp-scene-rain .camp-character,
+.camp-scene-rain .camp-seat,
+.camp-scene-rain .camp-tent {
+  filter: brightness(0.85) saturate(0.85);
+}
+
 /* 狭い画面では全体を少し縮める */
 @media (max-width: 420px) {
   .camp-tent,

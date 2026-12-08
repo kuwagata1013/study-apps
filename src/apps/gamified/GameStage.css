@@ -74,6 +74,17 @@
 .game-stage[data-phase='night'] .camp-tent {
   filter: brightness(0.6);
 }
+/* 雨の夜はたき火の明かりがないので、さらに暗くする */
+.game-stage[data-phase='night'] .camp-scene-rain .camp-character,
+.game-stage[data-phase='night'] .camp-scene-rain .camp-seat {
+  filter: brightness(0.62) saturate(0.8);
+}
+.game-stage[data-phase='night'] .camp-scene-rain .camp-tent {
+  filter: brightness(0.5);
+}
+.game-stage[data-phase='night'] .camp-scene-rain .camp-fire > svg {
+  filter: brightness(0.45) saturate(0.6);
+}
 /* 明るい時間はたき火の照り返しを弱める */
 .game-stage[data-phase='morning'] .camp-glow,
 .game-stage[data-phase='day'] .camp-glow {

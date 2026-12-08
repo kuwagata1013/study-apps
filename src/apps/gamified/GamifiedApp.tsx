@@ -815,7 +815,7 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
             )}
 
             {/* 休憩中はたき火でキャンプ */}
-            {!isActive && <CampScene characterSrc={sitUrl} showCaption={false} />}
+            {!isActive && <CampScene characterSrc={sitUrl} showCaption={false} rainy={scene.weather === 'rain'} />}
           </div>
         </div>
         <div className="game-ground" />
@@ -830,14 +830,14 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
               <span className="text-[7px] font-bold text-[#312117] leading-none">Lv.</span>
               <span className="text-sm font-black text-[#312117] leading-none">{level}</span>
             </div>
-            <div className="w-28 lg:w-40">
-              {/* 称号 */}
-              <p className="text-[11px] font-black text-white leading-tight truncate" title={levelTitle(level)}>
-                {levelTitle(level)}
+            <div className="w-32 lg:w-44">
+              {/* プレイヤー名と称号 */}
+              <p className="text-[12px] font-black text-white leading-tight truncate" title={shownName}>
+                {shownName}
               </p>
-              <div className="flex justify-between text-[9px] font-bold text-[#fdd69f] mt-0.5">
-                <span className="flex items-center gap-0.5"><Zap size={9} className="text-[#fdd69f]" /> EXP</span>
-                <span>{`${exp} / ${maxExp}`}</span>
+              <div className="flex justify-between gap-1.5 text-[9px] font-bold text-[#fdd69f] mt-0.5">
+                <span className="truncate" title={levelTitle(level)}>{levelTitle(level)}</span>
+                <span className="shrink-0 flex items-center gap-0.5"><Zap size={9} className="text-[#fdd69f]" />{`${exp}/${maxExp}`}</span>
               </div>
               <div className="h-2 mt-0.5 w-full bg-[#312117] rounded-full overflow-hidden border border-[#fdd69f]/30">
                 <div
@@ -869,10 +869,18 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
               <Gem size={14} className="text-[#fdd69f]" aria-label="ライフクリスタル" />
               <span>× {lifeTokens}</span>
             </div>
-            <div className="game-glass flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-bold text-[#fdd69f] whitespace-nowrap">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('stats');
+                setTimeout(() => document.getElementById('streak-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+              }}
+              title="連続学習の日数（押すと詳しく見られます）"
+              className="game-glass flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-bold text-[#fdd69f] whitespace-nowrap"
+            >
               <Flame size={14} className="fill-[#fdd69f] text-[#fdd69f] animate-pulse" />
               <span>{streakDays} 日</span>
-            </div>
+            </button>
           </div>
         </div>
       </header>

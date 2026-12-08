@@ -1,9 +1,9 @@
 // ゲーム版「戦績」タブ：自分の学習データを見やすくまとめる
 import React, { useMemo, useState } from 'react';
-import { BarChart2, Calendar, Clock, Flame, Gem, ListChecks, Trophy, Zap, BookOpen } from 'lucide-react';
+import { BarChart2, Calendar, Clock, ListChecks, Trophy, Zap, BookOpen } from 'lucide-react';
 import QuestCalendar, { type CalendarTask } from './QuestCalendar';
+import { ContinuityPanel, StreakPanel, TimeOfDay, WeeklyTrend } from './StreakPanel';
 import {
-  CRYSTAL_STREAK_STEP,
   EXP_PER_MINUTE,
   LEGEND_LEVEL,
   FINAL_TITLE,
@@ -18,7 +18,6 @@ import {
   studyNow,
   thisWeekDays,
   pad,
-  studyStreak,
   type StatsLog
 } from './gameStatsUtils';
 
@@ -125,10 +124,9 @@ export const GameStats: React.FC<GameStatsProps> = ({ level, exp, maxExp, lifeTo
       studyDays: byDay.size,
       last7,
       subjects,
-      history,
-      streak: studyStreak(logs, protectedDays)
+      history
     };
-  }, [logs, protectedDays]);
+  }, [logs]);
 
   const completedQuests = tasks.filter((t) => t.completed).length;
   const maxDay = Math.max(30, ...stats.last7.map((d) => d.minutes));
@@ -199,17 +197,16 @@ export const GameStats: React.FC<GameStatsProps> = ({ level, exp, maxExp, lifeTo
         </div>
       </div>
 
+      {/* 連続学習と継続率 */}
+      <div id="streak-panel" className="grid md:grid-cols-2 gap-4 scroll-mt-24">
+        <StreakPanel logs={logs} protectedDays={protectedDays} lifeTokens={lifeTokens} />
+        <ContinuityPanel logs={logs} />
+      </div>
+
       {/* 主な数字 */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
         <Tile icon={<Clock size={12} />} label="今日の学習" value={formatMinutes(stats.todayMin)} accent="text-emerald-400" />
         <Tile icon={<Calendar size={12} />} label="今週（月曜から）" value={formatMinutes(thisWeekDays(logs).days.reduce((a, b) => a + b, 0))} accent="text-sky-400" />
-        <Tile
-          icon={<Flame size={12} />}
-          label="連続学習"
-          value={`${stats.streak} 日`}
-          sub={stats.streak > 0 ? '途切れないように続けよう' : '今日から始めよう'}
-          accent="text-orange-400"
-        />
         <Tile
           icon={<BarChart2 size={12} />}
           label="累計学習"
@@ -226,16 +223,10 @@ export const GameStats: React.FC<GameStatsProps> = ({ level, exp, maxExp, lifeTo
           accent="text-pink-300"
         />
         <Tile
-          icon={<Gem size={12} />}
-          label="ライフクリスタル"
-          value={`× ${lifeTokens}`}
-          sub={`連続${CRYSTAL_STREAK_STEP}日ごとに1個・休んだ日を守る`}
-          accent="text-cyan-300"
-        />
-        <Tile
           icon={<BookOpen size={12} />}
           label="1回あたり"
           value={logs.length ? formatMinutes(stats.totalMin / logs.length) : '-'}
+          sub={stats.studyDays ? `学習した日は平均 ${formatMinutes(stats.totalMin / stats.studyDays)}` : undefined}
           accent="text-white"
         />
       </div>
@@ -272,6 +263,12 @@ export const GameStats: React.FC<GameStatsProps> = ({ level, exp, maxExp, lifeTo
             );
           })}
         </div>
+      </div>
+
+      {/* 週ごとの流れと時間帯 */}
+      <div className="grid md:grid-cols-2 gap-4">
+        <WeeklyTrend logs={logs} />
+        <TimeOfDay logs={logs} />
       </div>
 
       {/* 教科別 */}

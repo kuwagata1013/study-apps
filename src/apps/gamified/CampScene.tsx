@@ -143,33 +143,46 @@ const LOG_SEAT: Rect[] = [
   { x: 0, y: 7, w: 26, h: 1, c: 'rgba(40,60,30,0.35)' }
 ];
 
+// 雨で消えたたき火の土台（燃えさしを黒く湿った炭にする）
+const FIRE_BASE_WET: Rect[] = FIRE_BASE.map((r) =>
+  r.c === '#ff8a3d' ? { ...r, c: '#3a2e29' } : r.c === '#6b4a32' ? { ...r, c: '#4a3a30' } : r.c === '#8a6142' ? { ...r, c: '#5b4637' } : r
+);
+
 const SPARKS = [0, 1, 2, 3, 4];
 
 interface CampSceneProps {
   characterSrc: string;
   // 上に案内文を出すか（全画面表示では画面の上に別の表示があるので出さない）
   showCaption?: boolean;
+  // 雨の日はたき火が消えて、細い煙だけが上がる
+  rainy?: boolean;
 }
 
-export const CampScene: React.FC<CampSceneProps> = ({ characterSrc, showCaption = true }) => (
-  <div className="camp-scene" aria-label="キャンプで休憩中">
-    <div className="camp-glow" />
+export const CampScene: React.FC<CampSceneProps> = ({ characterSrc, showCaption = true, rainy = false }) => (
+  <div className={`camp-scene${rainy ? ' camp-scene-rain' : ''}`} aria-label={rainy ? '雨でたき火が消えたキャンプで休憩中' : 'キャンプで休憩中'}>
+    {!rainy && <div className="camp-glow" />}
 
     <div className="camp-tent">
       <PixelArt w={30} h={24} rects={TENT} />
     </div>
 
     <div className="camp-fire">
-      <div className="camp-flame">
-        <PixelArt w={12} h={12} rects={FLAME_A} className="camp-flame-a" />
-        <PixelArt w={12} h={12} rects={FLAME_B} className="camp-flame-b" />
-      </div>
-      <PixelArt w={16} h={8} rects={FIRE_BASE} />
-      {SPARKS.map((i) => (
-        <span key={i} className="camp-spark" style={{ animationDelay: `${i * 0.55}s`, left: `${30 + (i % 3) * 14}%` }} />
-      ))}
+      {rainy ? (
+        <div className="camp-flame" />
+      ) : (
+        <div className="camp-flame">
+          <PixelArt w={12} h={12} rects={FLAME_A} className="camp-flame-a" />
+          <PixelArt w={12} h={12} rects={FLAME_B} className="camp-flame-b" />
+        </div>
+      )}
+      <PixelArt w={16} h={8} rects={rainy ? FIRE_BASE_WET : FIRE_BASE} />
+      {!rainy &&
+        SPARKS.map((i) => (
+          <span key={i} className="camp-spark" style={{ animationDelay: `${i * 0.55}s`, left: `${30 + (i % 3) * 14}%` }} />
+        ))}
       <span className="camp-smoke" />
       <span className="camp-smoke camp-smoke-2" />
+      {rainy && <span className="camp-smoke camp-smoke-3" />}
     </div>
 
     <div className="camp-seat">

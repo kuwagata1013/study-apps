@@ -176,3 +176,55 @@ export const EXP_PER_MINUTE = 20;
 // 集中ボーナスの宝箱：EXP と、ライフクリスタルが入っている確率
 export const FOCUS_BONUS_EXP = 100;
 export const CHEST_CRYSTAL_CHANCE = 0.2;
+
+// ===== 連続学習・継続率 =====
+// 学習した日のキー（ライフクリスタルで守った日を含める）
+export const studiedDayKeys = (logs: StatsLog[], protectedDays: string[] = []) => studyDays(logs, protectedDays);
+
+// これまでで最も長く続いた連続日数
+export const bestStreak = (logs: StatsLog[], protectedDays: string[] = []) => {
+  const keys = [...studyDays(logs, protectedDays)].sort();
+  let best = 0;
+  let run = 0;
+  let prev: Date | null = null;
+  for (const k of keys) {
+    const [y, m, d] = k.split('-').map(Number);
+    const cur = new Date(y, m - 1, d);
+    run = prev && Math.round((cur.getTime() - prev.getTime()) / 86400000) === 1 ? run + 1 : 1;
+    best = Math.max(best, run);
+    prev = cur;
+  }
+  return best;
+};
+
+// 継続率：期間の中で学習した日の割合。始めてからの日数が期間より短いときは、始めた日から数える
+// （ライフクリスタルで守った日は「学習した日」に入れない。実際に学習した日だけで数える）
+export const continuity = (logs: StatsLog[], periodDays: number | null) => {
+  const days = studyDays(logs);
+  if (days.size === 0) return { studied: 0, total: 0, rate: 0 };
+  // 今日まだ学習していなければ、今日は数えない（一日が終わるまでは「休んだ日」にしない）
+  const today = studyNow();
+  today.setHours(0, 0, 0, 0);
+  if (!days.has(dayKey(today))) today.setDate(today.getDate() - 1);
+  const first = [...days].sort()[0].split('-').map(Number);
+  const firstDate = new Date(first[0], first[1] - 1, first[2]);
+  const sinceStart = Math.round((today.getTime() - firstDate.getTime()) / 86400000) + 1;
+  const total = periodDays === null ? sinceStart : Math.min(periodDays, sinceStart);
+  let studied = 0;
+  const d = new Date(today);
+  for (let i = 0; i < total; i++) {
+    if (days.has(dayKey(d))) studied++;
+    d.setDate(d.getDate() - 1);
+  }
+  return { studied, total, rate: total ? studied / total : 0 };
+};
+
+// 連続日数の節目（届くと称号のように表示する）
+export const STREAK_MILESTONES: { days: number; name: string; note: string }[] = [
+  { days: 3, name: '三日坊主卒業', note: '最初の壁をこえた！' },
+  { days: 7, name: '1週間の旅', note: 'ライフクリスタルを1個ゲット' },
+  { days: 14, name: '2週間の旅', note: '勉強が生活の一部になってきた' },
+  { days: 30, name: '1か月の旅', note: '毎日の流れができてきた' },
+  { days: 66, name: '習慣の達人', note: '習慣になるまでの目安（平均66日）に到達' },
+  { days: 100, name: '百日の冒険者', note: '100日続けた本物の冒険者' }
+];
