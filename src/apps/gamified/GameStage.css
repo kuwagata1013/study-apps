@@ -159,3 +159,15 @@
   background: #fdd69f;
   border: 2px solid #312117;
 }
+
+/* 週のボス：ゆらゆら動く */
+@keyframes boss-idle {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-3px) scale(1.04); }
+}
+.boss-idle {
+  animation: boss-idle 2.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .boss-idle { animation: none; }
+}

@@ -29,7 +29,10 @@ export type ResearchEventType =
   | 'timer_finish' // カウントダウン終了
   | 'crystal_gain' // ライフクリスタル獲得（label = streak_7 など／chest、count = 個数）
   | 'crystal_use' // ライフクリスタルで連続記録を守った（count = 使った個数）
-  | 'focus_bonus'; // 25分止めずに続けた集中ボーナス（seconds = 連続した秒数）
+  | 'focus_bonus' // 25分止めずに続けた集中ボーナス（seconds = 連続した秒数）
+  | 'achievement_unlock' // 実績を手に入れた（label = 実績のID。variant = initial はこの機能が入って初めて開いたときにまとめて取った分）
+  | 'boss_defeat' // 週のボスを倒した（label = 週の月曜 ボス名、count = ボスの体力（分））
+  | 'boss_claim'; // 週のボスの報酬を受け取った（label = 週の月曜 ボス名、count = EXP）
 
 export interface ResearchEventInput {
   label?: string; // 教科・BGM名・クエスト名など

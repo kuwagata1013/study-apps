@@ -154,7 +154,10 @@ const EVENT_LABELS: Record<string, string> = {
   timer_finish: 'カウントダウン終了',
   crystal_gain: 'ライフクリスタル獲得',
   crystal_use: 'ライフクリスタル使用',
-  focus_bonus: '集中ボーナス'
+  focus_bonus: '集中ボーナス',
+  achievement_unlock: '実績を獲得',
+  boss_defeat: '週のボスを撃破',
+  boss_claim: '週のボスの報酬'
 };
 const eventLabel = (type: string) => EVENT_LABELS[type] ?? type;
 

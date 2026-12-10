@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   Flame, 
   Zap, 
@@ -34,6 +34,10 @@ import { AccountIdCopy, FriendsPanel, PlayerNameEditor } from './FriendsPanel';
 import { countIncomingRequests, savePlayerStats } from '../../lib/players';
 import './GameStage.css';
 import GameStats from './GameStats';
+import AchievementsPanel from './AchievementsPanel';
+import BossPanel from './BossPanel';
+import { achievementStats, ACHIEVEMENTS, loadSeenAchievements, saveSeenAchievements, unlockedIds } from './achievements';
+import { BOSS_REWARD_EXP, bossNotified, bossWeeks, loadBossWins, saveBossWins, setBossNotified, type BossWeek } from './weeklyBoss';
 import {
   CHEST_CRYSTAL_CHANCE,
   CRYSTAL_STREAK_STEP,
@@ -267,6 +271,10 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
   // デイリークエストの受け取りの記録と、クリアボーナスを受け取った日
   const [questClears, setQuestClears] = useState<QuestClear[]>([]);
   const [allClearDays, setAllClearDays] = useState<string[]>([]);
+  // 週のボス：倒して報酬を受け取った週
+  const [bossWins, setBossWins] = useState<string[]>(() => loadBossWins());
+  // 端末の記録を読み込み終えたか（実績・ボスの知らせを、読み込み前の空の記録で判定しないため）
+  const [dataReady, setDataReady] = useState(false);
 
   // 5. BGM関連ステート
   const {
@@ -356,6 +364,7 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
     }
     setQuestClears(clears);
     setAllClearDays(loadAllClearDays());
+    setDataReady(true);
 
     if (lastLoginDate !== todayStr) {
       localStorage.setItem('gamified_last_login_date', todayStr);
@@ -595,6 +604,79 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
     setTimeout(() => setRewardPop((p) => (p && p.key === popKey ? null : p)), 1500);
     addExp(total);
   };
+
+  // ===== 週のボス =====
+  const boss = bossWeeks(logs, bossWins, studyNow());
+  const claimBoss = (week: BossWeek, from?: HTMLElement | null) => {
+    if (!week.defeated || bossWins.includes(week.weekKey)) return;
+    const next = [...bossWins, week.weekKey];
+    setBossWins(next);
+    saveBossWins(next);
+    trackEvent('boss_claim', { label: `${week.weekKey} ${week.boss.name}`, count: BOSS_REWARD_EXP });
+    void playSe('se_reward');
+    const rect = from?.getBoundingClientRect();
+    const origin = rect
+      ? { x: (rect.left + rect.width / 2) / window.innerWidth, y: (rect.top + rect.height / 2) / window.innerHeight }
+      : { x: 0.5, y: 0.5 };
+    confetti({ particleCount: 80, spread: 80, startVelocity: 32, origin, colors: ['#fdd69f', '#facc15', '#f43f5e', '#ffffff'] });
+    addExp(BOSS_REWARD_EXP);
+  };
+  // 今週のボスを倒したら1回だけ知らせる
+  const currentBoss = boss.current;
+  useEffect(() => {
+    if (!dataReady || !currentBoss.defeated || currentBoss.claimed || bossNotified(currentBoss.weekKey)) return;
+    setBossNotified(currentBoss.weekKey);
+    trackEvent('boss_defeat', { label: `${currentBoss.weekKey} ${currentBoss.boss.name}`, count: currentBoss.hp });
+    showAlert({
+      icon: 'trophy',
+      title: '週のボスを倒した！',
+      message: `${currentBoss.boss.icon} ${currentBoss.boss.name} を倒しました！\nクエストタブで報酬 +${BOSS_REWARD_EXP} EXP を受け取りましょう。`,
+      onShow: () => {
+        void playSe('se_level_up');
+        confetti({ particleCount: 120, spread: 90, startVelocity: 45, origin: { x: 0.5, y: 0.6 } });
+      }
+    });
+  }, [dataReady, currentBoss.defeated, currentBoss.claimed, currentBoss.weekKey, currentBoss.boss, currentBoss.hp]);
+
+  // ===== 実績 =====
+  const achStats = useMemo(
+    () => achievementStats({ logs, allClearDays, bossWins: bossWins.length }),
+    [logs, allClearDays, bossWins.length]
+  );
+  const unlockedKey = unlockedIds(achStats).join(',');
+  useEffect(() => {
+    if (!dataReady) return;
+    const unlocked = unlockedKey ? unlockedKey.split(',') : [];
+    const seen = loadSeenAchievements();
+    if (seen === null) {
+      // この機能が入って初めて開いたとき：これまでの記録で取れている分を、まとめて1回だけ知らせる
+      saveSeenAchievements(unlocked);
+      unlocked.forEach((id) => trackEvent('achievement_unlock', { label: id, variant: 'initial' }));
+      if (unlocked.length > 0) {
+        showAlert({
+          icon: 'trophy',
+          title: '実績が追加されました！',
+          message: `これまでの冒険の記録から、実績を ${unlocked.length} 個手に入れました。\n戦績タブで一覧を見られます。`,
+          onShow: () => void playSe('se_reward')
+        });
+      }
+      return;
+    }
+    const fresh = unlocked.filter((id) => !seen.includes(id));
+    if (fresh.length === 0) return;
+    saveSeenAchievements([...seen, ...fresh]);
+    fresh.forEach((id) => trackEvent('achievement_unlock', { label: id }));
+    const items = fresh.map((id) => ACHIEVEMENTS.find((a) => a.id === id)).filter((a) => !!a);
+    showAlert({
+      icon: 'trophy',
+      title: '実績を手に入れた！',
+      message: items.map((a) => `${a.icon} ${a.name}\n　${a.description}`).join('\n'),
+      onShow: () => {
+        void playSe('se_reward');
+        confetti({ particleCount: 70, spread: 70, startVelocity: 30, origin: { x: 0.5, y: 0.6 } });
+      }
+    });
+  }, [dataReady, unlockedKey]);
 
   const handleSaveLog = async () => {
     // 1分未満は記録しない（短い記録をくり返して EXP を稼げないように）
@@ -1133,12 +1215,16 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
                     </div>
                   </div>
 
+                  <BossPanel uid={uid} current={boss.current} previous={boss.previous} onClaim={(w, el) => claimBoss(w, el)} />
                   </div>
                 )}
 
                 {/* 戦績タブ */}
                 {activeTab === 'stats' && (
-                  <GameStats level={level} exp={exp} maxExp={maxExp} lifeTokens={lifeTokens} protectedDays={protectedDays} logs={logs} tasks={calendarQuests} />
+                  <div className="space-y-4">
+                    <GameStats level={level} exp={exp} maxExp={maxExp} lifeTokens={lifeTokens} protectedDays={protectedDays} logs={logs} tasks={calendarQuests} />
+                    <AchievementsPanel stats={achStats} />
+                  </div>
                 )}
 
                 {/* BGMタブ */}
