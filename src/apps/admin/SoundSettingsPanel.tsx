@@ -1,6 +1,6 @@
 // 管理画面「設定」：BGM と効果音の差し替え（試聴・ファイルの差し替え・名前・鳴らさない・初期に戻す）と変更履歴
 import React, { useEffect, useState } from 'react';
-import { History, Loader2, Music, Pause, Play, RotateCcw, Upload, Volume2, VolumeX, Pencil } from 'lucide-react';
+import { History, Loader2, Music, Pause, Play, RotateCcw, Upload, Volume2, VolumeX, Pencil, Trash2, Undo2 } from 'lucide-react';
 import { BGM_SOURCES, type BgmId } from '../../lib/bgm';
 import { testAlarm } from '../../lib/timerAlarm';
 import {
@@ -104,6 +104,9 @@ export const SoundSettingsPanel: React.FC = () => {
     const replaced = !!o && o.chunks > 0;
     const off = !!o?.off;
     const isBusy = busy === s.id;
+    // BGM は各モード1曲は残す（全部消すと BGM を流せなくなる）
+    const lastBgm =
+      s.kind === 'bgm' && !off && BGM_SLOTS.filter((b) => b.mode === s.mode && !overrides[b.id]?.off).length <= 1;
     const btn = 'flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition disabled:opacity-40';
     return (
       <li key={s.id} className="p-3 bg-neutral-900 rounded-2xl border border-neutral-800 space-y-2">
@@ -120,7 +123,11 @@ export const SoundSettingsPanel: React.FC = () => {
             <p className="text-xs font-bold text-white flex items-center gap-2 flex-wrap">
               {s.kind === 'bgm' ? soundName(s.id) : s.name}
               <span className="px-1.5 py-0.5 rounded bg-neutral-800 text-[9px] text-neutral-400">{MODE_LABEL[s.mode]}</span>
-              {off && <span className="px-1.5 py-0.5 rounded bg-rose-900/60 text-[9px] text-rose-200">鳴らさない</span>}
+              {off && (
+                <span className="px-1.5 py-0.5 rounded bg-rose-900/60 text-[9px] text-rose-200">
+                  {s.kind === 'bgm' ? '削除中（アプリに出ない）' : '鳴らさない'}
+                </span>
+              )}
             </p>
             {s.when && <p className="text-[10px] text-neutral-500">{s.when}</p>}
             <p className={`text-[10px] mt-0.5 ${replaced ? 'text-amber-300' : 'text-neutral-500'}`}>
@@ -148,6 +155,22 @@ export const SoundSettingsPanel: React.FC = () => {
               }}
             >
               <Pencil size={12} /> 名前
+            </button>
+          )}
+          {s.kind === 'bgm' && (
+            <button
+              className={`${btn} ${off ? 'bg-neutral-800 border-neutral-700 text-neutral-200' : 'bg-rose-950/60 border-rose-900 text-rose-200'}`}
+              disabled={!!busy || lastBgm}
+              title={lastBgm ? '各モードに1曲は残す必要があります' : undefined}
+              onClick={async () => {
+                if (off) return run(s.id, () => setSoundOff(s.id, false));
+                const ok = await showConfirm(
+                  `「${soundName(s.id)}」を${MODE_LABEL[s.mode]}の BGM 一覧から削除しますか？\n参加者には次にアプリを開いたときから出なくなります（流していた人は別の曲に切り替わります）。\nあとで「一覧に戻す」で戻せます。`
+                );
+                if (ok) await run(s.id, () => setSoundOff(s.id, true));
+              }}
+            >
+              {off ? <Undo2 size={12} /> : <Trash2 size={12} />} {off ? '一覧に戻す' : '削除'}
             </button>
           )}
           {s.kind === 'se' && (
@@ -191,7 +214,8 @@ export const SoundSettingsPanel: React.FC = () => {
       </div>
 
       <section className="space-y-2">
-        <h3 className="text-xs font-bold text-white">BGM（各モード3曲）</h3>
+        <h3 className="text-xs font-bold text-white">BGM（各モード3曲まで）</h3>
+        <p className="text-[10px] text-neutral-500">「削除」でアプリの一覧から外せます（各モード1曲は残します）。シンプル版とゲーム版で曲の数をそろえると、研究の条件がそろいます。</p>
         <ul className="grid lg:grid-cols-2 gap-2">{BGM_SLOTS.map(row)}</ul>
       </section>
 
@@ -217,7 +241,13 @@ export const SoundSettingsPanel: React.FC = () => {
               <li key={h.id} className="py-1.5 flex flex-wrap gap-x-3 gap-y-0.5">
                 <span className="text-neutral-500 tabular-nums">{h.at ? fmt(h.at) : '-'}</span>
                 <span className="font-bold text-white">{slotInfo(h.slot)?.name ?? h.slot}</span>
-                <span className="text-sky-300">{ACTION_LABEL[h.action] ?? h.action}</span>
+                <span className="text-sky-300">
+                  {h.slot.startsWith('bgm_') && h.action === 'off'
+                    ? '一覧から削除'
+                    : h.slot.startsWith('bgm_') && h.action === 'on'
+                      ? '一覧に戻す'
+                      : (ACTION_LABEL[h.action] ?? h.action)}
+                </span>
                 {h.fileName && <span className="text-neutral-400">{h.fileName}</span>}
                 {h.name && <span className="text-neutral-400">「{h.name}」</span>}
               </li>

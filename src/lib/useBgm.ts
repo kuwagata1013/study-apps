@@ -4,7 +4,7 @@ import { getBgmVolume, playBgm, setBgmVolume, stopBgm, type BgmId } from './bgm'
 import { trackEvent } from './researchEvents';
 import { useBgmTracking } from './useResearchTracking';
 import { showAlert } from './dialog';
-import { soundVariant, useSoundOverrides } from './sounds';
+import { getOverride, soundVariant, useSoundOverrides } from './sounds';
 
 export const useBgm = <T extends string>(initial: T, sources: Record<T, BgmId>) => {
   const [isPlaying, setIsPlaying] = useState(false);
@@ -13,6 +13,17 @@ export const useBgm = <T extends string>(initial: T, sources: Record<T, BgmId>) 
   // 管理者が差し替えた曲なら、その版も記録する
   useSoundOverrides();
   const variantOf = (id: T) => soundVariant(`bgm_${sources[id]}`);
+  // 管理者が一覧から削除した曲は出さない
+  const visibleTracks = (Object.keys(sources) as T[]).filter((id) => !getOverride(`bgm_${sources[id]}`)?.off);
+  const hidden = visibleTracks.length > 0 && !visibleTracks.includes(track);
+  useEffect(() => {
+    if (!hidden) return;
+    // 選んでいた曲が削除されたら、残っている最初の曲にする（流していたら止める）
+    stopBgm();
+    setIsPlaying(false);
+    setTrack(visibleTracks[0]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hidden]);
   useBgmTracking(isPlaying, track, variantOf(track));
 
   // 画面を離れたら止める
@@ -65,5 +76,5 @@ export const useBgm = <T extends string>(initial: T, sources: Record<T, BgmId>) 
     setVolumeState(v);
   };
 
-  return { isPlaying, track, toggle, select, playTrack, volume, setVolume };
+  return { isPlaying, track, toggle, select, playTrack, volume, setVolume, visibleTracks };
 };

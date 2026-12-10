@@ -275,7 +275,8 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
     toggle: toggleBgm,
     playTrack: playBgmTrack,
     volume: bgmVolume,
-    setVolume: setBgmVolume
+    setVolume: setBgmVolume,
+    visibleTracks: visibleBgm
   } = useBgm<BgmTrack>(
     'cyber',
     { cyber: 'cyber', lofi: 'lofi', rain: 'deep_rain' }
@@ -1152,7 +1153,7 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
 
                     {/* 曲の一覧 */}
                     <div className="space-y-2">
-                      {BGM_TRACKS.map((t) => {
+                      {BGM_TRACKS.filter((t) => visibleBgm.includes(t.id)).map((t) => {
                         const selected = bgmType === t.id;
                         const playing = selected && isPlayingBgm;
                         return (

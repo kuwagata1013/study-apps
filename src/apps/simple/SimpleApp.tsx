@@ -105,7 +105,8 @@ export const SimpleApp: React.FC<SimpleAppProps> = ({
     toggle: toggleBgm,
     playTrack: playBgmTrack,
     volume: bgmVolume,
-    setVolume: setBgmVolume
+    setVolume: setBgmVolume,
+    visibleTracks: visibleBgm
   } = useBgm<SimpleBgm>(
     'rain',
     { rain: 'rain', waves: 'waves', cafe: 'cafe' }
@@ -636,7 +637,7 @@ export const SimpleApp: React.FC<SimpleAppProps> = ({
 
               {/* 曲を押すと再生。再生中の曲をもう一度押すと停止 */}
               <div className="space-y-2">
-                {SIMPLE_BGM.map((t) => {
+                {SIMPLE_BGM.filter((t) => visibleBgm.includes(t.id)).map((t) => {
                   const selected = bgmType === t.id;
                   const playing = selected && isPlayingBgm;
                   return (
