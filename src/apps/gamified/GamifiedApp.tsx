@@ -37,6 +37,7 @@ import GameStats from './GameStats';
 import AchievementsPanel from './AchievementsPanel';
 import BossPanel from './BossPanel';
 import BattleScene, { type BattleInfo } from './BattleScene';
+import BreakBattle from './BreakBattle';
 import { preloadBattleSprites } from './battleSprites';
 import { achievementStats, ACHIEVEMENTS, loadSeenAchievements, saveSeenAchievements, unlockedIds } from './achievements';
 import { BOSS_REWARD_EXP, bossNotified, bossWeeks, loadBossWins, saveBossWins, setBossNotified, type BossWeek } from './weeklyBoss';
@@ -279,6 +280,7 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
   const [dataReady, setDataReady] = useState(false);
   // 記録したときのボスとの戦闘の演出
   const [battle, setBattle] = useState<BattleInfo | null>(null);
+  const [breakOpen, setBreakOpen] = useState(false); // 休憩バトル（試作）
 
   // 5. BGM関連ステート
   const {
@@ -910,6 +912,13 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
     >
 
       {/* ===== 画面いっぱいのステージ（ほかのタブを開いている間も後ろで動き続ける） ===== */}
+      {breakOpen && (
+        <BreakBattle
+          boss={boss.current.boss}
+          onClose={() => setBreakOpen(false)}
+          background={<ForestBackground moving={false} scene={scene} scenery={scenery} />}
+        />
+      )}
       {battle && (
         <BattleScene
           battle={battle}
@@ -1239,7 +1248,7 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
                     </div>
                   </div>
 
-                  <BossPanel uid={uid} current={boss.current} previous={boss.previous} onClaim={(w, el) => claimBoss(w, el)} />
+                  <BossPanel uid={uid} current={boss.current} previous={boss.previous} onClaim={(w, el) => claimBoss(w, el)} onPlayBreak={() => setBreakOpen(true)} />
                   </div>
                 )}
 

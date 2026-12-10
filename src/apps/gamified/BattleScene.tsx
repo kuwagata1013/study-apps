@@ -11,7 +11,7 @@ import { playSe } from '../../lib/sounds';
 import { setDialogsPaused } from '../../lib/dialog';
 import { formatMinutes } from './gameStatsUtils';
 import type { Boss } from './weeklyBoss';
-import { BOSS_STILL, HERO_BODY_X, HERO_POSES, POSE } from './battleSprites';
+import { BOSS_STILL, heroBox, POSE, poseStyle } from './battleSprites';
 import './BattleScene.css';
 
 export interface BattleInfo {
@@ -42,20 +42,6 @@ const sparks = (n: number, seed: number, dist: [number, number]) => {
     return { dx: Math.cos(a) * d, dy: Math.sin(a) * d, size: r() < 0.3 ? 6 : 4, delay: r() * 0.08 };
   });
 };
-
-// 冒険者のコマ（1ドット＝var(--z) px）。体のまん中が場面の左から 3% あたりに来るように置く
-const heroBox: React.CSSProperties = {
-  width: `calc(${HERO_POSES.fw}px * var(--z))`,
-  height: `calc(${HERO_POSES.fh}px * var(--z))`,
-  left: `calc(3% - ${HERO_BODY_X - 34}px * var(--z))`
-};
-const poseStyle = (pose: number): React.CSSProperties => ({
-  backgroundImage: `url(${HERO_POSES.src})`,
-  backgroundRepeat: 'no-repeat',
-  backgroundSize: `calc(${HERO_POSES.fw * HERO_POSES.frames}px * var(--z)) 100%`,
-  backgroundPosition: `calc(${-pose * HERO_POSES.fw}px * var(--z)) 0`,
-  imageRendering: 'pixelated'
-});
 
 // 時間割（ミリ秒）
 const T = {

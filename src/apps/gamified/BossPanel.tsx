@@ -1,6 +1,6 @@
 // ゲーム版「クエスト」タブの「週のボス」：自分のボスと、グループのみんなで挑むボス
 import React, { useEffect, useState } from 'react';
-import { Gift, Swords, UsersRound } from 'lucide-react';
+import { Gamepad2, Gift, Swords, UsersRound } from 'lucide-react';
 import { fetchMembers, fetchMyGroups, type Group } from '../../lib/groups';
 import type { PlayerProfile } from '../../lib/players';
 import { formatMinutes, studyNow, weekStartOf } from './gameStatsUtils';
@@ -133,13 +133,24 @@ export const BossPanel: React.FC<{
   current: BossWeek;
   previous: BossWeek;
   onClaim: (week: BossWeek, el: HTMLElement) => void;
-}> = ({ uid, current, previous, onClaim }) => (
+  onPlayBreak?: () => void; // 休憩バトル（試作）を開く
+}> = ({ uid, current, previous, onClaim, onPlayBreak }) => (
   <div className="relative bg-[#312117]/90 rounded-xl p-5 md:p-6 shadow-xl border border-[#fdd69f]/20 space-y-3">
     <h2 className="text-base font-bold text-white flex items-center gap-2">
       <Swords size={18} className="text-[#fdd69f]" /> 週のボス
     </h2>
     {previous.defeated && !previous.claimed && <BossCard week={previous} label="先週のボス" onClaim={onClaim} />}
     <BossCard week={current} label="今週のボス（月曜の朝4時に入れかわります）" onClaim={onClaim} />
+    {onPlayBreak && (
+      <button
+        type="button"
+        onClick={onPlayBreak}
+        className="w-full flex items-center justify-center gap-2 rounded-lg border border-[#fdd69f]/40 bg-[#fdd69f]/10 px-3 py-2.5 text-sm font-black text-[#fdd69f] hover:bg-[#fdd69f]/20"
+      >
+        <Gamepad2 size={16} /> 休憩バトル（試作）
+        <span className="text-[10px] font-bold text-[#fdd69f]/60">90秒のタイミングゲーム</span>
+      </button>
+    )}
     <p className="text-[10px] text-white/40 leading-relaxed">
       体力は、前の2週の勉強時間の平均より少し多めです（{formatMinutes(BOSS_HP_MIN)}〜{formatMinutes(BOSS_HP_MAX)}）。
     </p>

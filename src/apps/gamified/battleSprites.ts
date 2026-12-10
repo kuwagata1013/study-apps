@@ -2,6 +2,7 @@
 // - 冒険者：ユーザーが作り直した緑の背景の剣の動画から選んだ5つのポーズ（HERO_POSES）。止まった絵を切りかえ、動きはプログラムで付ける
 // - ボス：ユーザーが作り直した緑の背景のカタツムリの動画から、じっとしている5コマを平均して、ドットの格子（1ドット＝5.75px）に合わせ直したもの（90×59 ドット）。
 //   鮮やかな緑（背景と、その上の影）だけを消す。殻の深緑は緑の強さが小さいので残る
+import type React from 'react';
 import heroPosesUrl from '../../assets/battle/hero_poses.png';
 import bossStillUrl from '../../assets/battle/boss_stand.png';
 
@@ -27,3 +28,18 @@ export const preloadBattleSprites = () => {
     img.src = src;
   }
 };
+
+// 冒険者のコマ（1ドット＝var(--z) px）。体のまん中が場面の左から 3% あたりに来るように置く
+export const heroBox: React.CSSProperties = {
+  width: `calc(${HERO_POSES.fw}px * var(--z))`,
+  height: `calc(${HERO_POSES.fh}px * var(--z))`,
+  left: `calc(3% - ${HERO_BODY_X - 34}px * var(--z))`
+};
+// ポーズのコマを映す背景の指定
+export const poseStyle = (pose: number): React.CSSProperties => ({
+  backgroundImage: `url(${HERO_POSES.src})`,
+  backgroundRepeat: 'no-repeat',
+  backgroundSize: `calc(${HERO_POSES.fw * HERO_POSES.frames}px * var(--z)) 100%`,
+  backgroundPosition: `calc(${-pose * HERO_POSES.fw}px * var(--z)) 0`,
+  imageRendering: 'pixelated'
+});
