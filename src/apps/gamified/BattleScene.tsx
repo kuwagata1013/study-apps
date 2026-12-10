@@ -1,24 +1,17 @@
 // 週のボスとの戦闘の演出（学習を記録したとき、勉強した時間の分だけボスにダメージを与える）
-// 冒険者が踏みこんで剣で斬る → ボスが光ってゆれ、体力が減る →
-//   倒したとき：ボスが消えて「撃破！」
-//   倒しきれないとき：ボスがためてビームで反撃 → 冒険者がたえる
+// キャラは止まった絵1枚ずつ。動きはすべてプログラム（CSS）で付ける：
+//   ため → 残像を残して踏みこむ → 斬撃・火花・画面のゆれ（当たった瞬間に少し止める） → 元の位置へ戻る
+//   倒したとき：ボスが点滅して光の粒になってくずれる →「撃破！」
+//   倒しきれないとき：ボスが震えて光を集める → ビームで反撃 → 冒険者がたえる
 // 画面を押すと飛ばせる。この間はほかのポップアップ（記録の内訳・レベルアップなど）を待たせ、終わってから順に出す
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import confetti from 'canvas-confetti';
 import { playSe } from '../../lib/sounds';
 import { setDialogsPaused } from '../../lib/dialog';
 import { formatMinutes } from './gameStatsUtils';
 import type { Boss } from './weeklyBoss';
-import {
-  BOSS_BEAM,
-  BOSS_BEAM_FROM,
-  BOSS_IDLE,
-  HERO_ATTACK,
-  HERO_HIT_FRAME,
-  HERO_IDLE,
-  type SpriteSheet
-} from './battleSprites';
+import { BOSS_STILL, HERO_STAND } from './battleSprites';
 import './BattleScene.css';
 
 export interface BattleInfo {
@@ -29,61 +22,41 @@ export interface BattleInfo {
   after: number; // 攻撃の後
 }
 
-type Phase = 'enter' | 'attack' | 'hit' | 'recover' | 'down' | 'counter' | 'endure' | 'end';
+type Phase = 'enter' | 'windup' | 'dash' | 'hit' | 'return' | 'down' | 'charge' | 'beam' | 'after';
 
 const reduced = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-// コマ割り画像を順に映す。loop でなければ最後のコマで止まる。frame を知らせる（攻撃が当たる瞬間などに使う）
-const Sprite: React.FC<{
-  sheet: SpriteSheet;
-  scale: string; // CSS の倍率（例：var(--k)）
-  loop?: boolean;
-  speed?: number;
-  onFrame?: (frame: number) => void;
-  className?: string;
-}> = ({ sheet, scale, loop = true, speed = 1, onFrame, className }) => {
-  const [frame, setFrame] = useState(0);
-  const onFrameRef = useRef(onFrame);
-  useLayoutEffect(() => {
-    onFrameRef.current = onFrame;
+// 飛び散る粒（ドット絵に合わせて四角）。向きと距離は決まった乱数で作る
+const rand = (seed: number) => {
+  let s = seed;
+  return () => {
+    s = (s * 9301 + 49297) % 233280;
+    return s / 233280;
+  };
+};
+const sparks = (n: number, seed: number, dist: [number, number]) => {
+  const r = rand(seed);
+  return Array.from({ length: n }, () => {
+    const a = r() * Math.PI * 2;
+    const d = dist[0] + r() * (dist[1] - dist[0]);
+    return { dx: Math.cos(a) * d, dy: Math.sin(a) * d, size: r() < 0.3 ? 6 : 4, delay: r() * 0.08 };
   });
-  useEffect(() => {
-    let raf = 0;
-    let last = -1;
-    const start = performance.now();
-    const tick = (now: number) => {
-      const raw = Math.floor(((now - start) / 1000) * sheet.fps * speed);
-      const f = loop ? raw % sheet.frames : Math.min(sheet.frames - 1, raw);
-      if (f !== last) {
-        last = f;
-        setFrame(f);
-        onFrameRef.current?.(f);
-      }
-      if (loop || raw < sheet.frames - 1) raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [sheet, loop, speed]);
-  const col = frame % sheet.cols;
-  const row = Math.floor(frame / sheet.cols);
-  const rows = Math.ceil(sheet.frames / sheet.cols);
-  return (
-    <div
-      className={className}
-      style={{
-        width: `calc(${sheet.fw}px * ${scale})`,
-        height: `calc(${sheet.fh}px * ${scale})`,
-        backgroundImage: `url(${sheet.src})`,
-        backgroundRepeat: 'no-repeat',
-        backgroundSize: `calc(${sheet.fw * sheet.cols}px * ${scale}) calc(${sheet.fh * rows}px * ${scale})`,
-        backgroundPosition: `calc(${-col * sheet.fw}px * ${scale}) calc(${-row * sheet.fh}px * ${scale})`,
-        imageRendering: 'pixelated'
-      }}
-    />
-  );
 };
 
-// background：戦う場面の背景（ゲーム画面と同じ森の景色を渡す）
+// 時間割（ミリ秒）
+const T = {
+  windup: 450,
+  dash: 680,
+  hit: 840,
+  back: 1250,
+  down: 1650,
+  downEnd: 4300,
+  charge: 1750,
+  beam: 2650,
+  after: 3450,
+  end: 4300
+};
+
 export const BattleScene: React.FC<{ battle: BattleInfo; onDone: () => void; background?: React.ReactNode }> = ({ battle, onDone, background }) => {
   const { boss, hp, before, after } = battle;
   const damage = Math.max(0, after - before);
@@ -94,9 +67,9 @@ export const BattleScene: React.FC<{ battle: BattleInfo; onDone: () => void; bac
   useLayoutEffect(() => {
     finish.current = onDone;
   });
-  const fast = useRef(reduced()).current;
-  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  const at = (ms: number, fn: () => void) => timers.current.push(setTimeout(fn, fast ? ms / 3 : ms));
+  const hitSparks = useMemo(() => sparks(14, 7, [30, 80]), []);
+  const dustBits = useMemo(() => sparks(36, 19, [20, 110]), []);
+  const chargeBits = useMemo(() => sparks(12, 31, [40, 90]), []);
 
   const end = () => {
     if (doneRef.current) return;
@@ -107,10 +80,34 @@ export const BattleScene: React.FC<{ battle: BattleInfo; onDone: () => void; bac
 
   useEffect(() => {
     setDialogsPaused(true);
-    at(500, () => setPhase('attack'));
-    const list = timers.current;
+    const k = reduced() ? 1 / 3 : 1;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const at = (ms: number, fn: () => void) => timers.push(setTimeout(fn, ms * k));
+    at(T.windup, () => setPhase('windup'));
+    at(T.dash, () => setPhase('dash'));
+    at(T.hit, () => {
+      setPhase('hit');
+      void playSe('se_attack');
+    });
+    at(T.back, () => setPhase('return'));
+    if (defeated) {
+      at(T.down, () => {
+        setPhase('down');
+        void playSe('se_boss_down');
+        if (!reduced()) confetti({ particleCount: 140, spread: 100, startVelocity: 45, origin: { x: 0.7, y: 0.5 }, colors: ['#fdd69f', '#facc15', '#f43f5e', '#ffffff'] });
+      });
+      at(T.downEnd, end);
+    } else {
+      at(T.charge, () => setPhase('charge'));
+      at(T.beam, () => {
+        setPhase('beam');
+        void playSe('se_boss_beam');
+      });
+      at(T.after, () => setPhase('after'));
+      at(T.end, end);
+    }
     return () => {
-      list.forEach(clearTimeout);
+      timers.forEach(clearTimeout);
       // 途中で画面が消えても、ポップアップを止めたままにしない
       setDialogsPaused(false);
     };
@@ -118,42 +115,12 @@ export const BattleScene: React.FC<{ battle: BattleInfo; onDone: () => void; bac
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [battle.key]);
 
-  // 斬った瞬間：ボスが光ってゆれ、ダメージの数字と体力の減り
-  const onHeroFrame = (f: number) => {
-    if (phase === 'attack' && f >= HERO_HIT_FRAME) {
-      setPhase('hit');
-      void playSe('se_attack');
-    }
-  };
-  // 攻撃が終わったら：倒した → 撃破／倒しきれない → 反撃
-  const onAttackEnd = (f: number) => {
-    if (f < HERO_ATTACK.frames - 1 || (phase !== 'hit' && phase !== 'attack')) return;
-    setPhase('recover');
-    if (defeated) {
-      at(350, () => {
-        setPhase('down');
-        void playSe('se_boss_down');
-        if (!fast) confetti({ particleCount: 140, spread: 100, startVelocity: 45, origin: { x: 0.7, y: 0.5 }, colors: ['#fdd69f', '#facc15', '#f43f5e', '#ffffff'] });
-      });
-      at(2600, end);
-    } else {
-      at(500, () => setPhase('counter'));
-    }
-  };
-  const onBeamFrame = (f: number) => {
-    if (phase === 'counter' && f >= BOSS_BEAM_FROM) {
-      setPhase('endure');
-      void playSe('se_boss_beam');
-    }
-    if (f >= BOSS_BEAM.frames - 1 && !doneRef.current) at(700, end);
-  };
-
-  const shownDamage = phase === 'enter' || phase === 'attack' ? before : after;
+  const hitDone = !(phase === 'enter' || phase === 'windup' || phase === 'dash');
+  const shownDamage = hitDone ? after : before;
   const left = Math.max(0, hp - shownDamage);
   const ratio = hp > 0 ? left / hp : 0;
   const barColor = ratio > 0.5 ? 'bg-rose-500' : ratio > 0.2 ? 'bg-orange-500' : 'bg-yellow-400';
-  const heroAttacking = phase === 'attack' || phase === 'hit';
-  const bossBeaming = phase === 'counter' || phase === 'endure';
+  const shaking = phase === 'hit' || phase === 'beam';
 
   // 画面のいちばん上に出す（アプリの中の重なりの順に左右されないよう、body の直下に置く）
   return createPortal(
@@ -177,8 +144,8 @@ export const BattleScene: React.FC<{ battle: BattleInfo; onDone: () => void; bac
           </div>
         </div>
 
-        {/* 戦う場面。--k はコマの表示倍率（スマホは小さめ） */}
-        <div className="battle-stage relative h-[210px] sm:h-[260px] rounded-xl overflow-hidden border border-[#fdd69f]/25 [--k:0.6] sm:[--k:0.7]">
+        {/* 戦う場面。--z は冒険者のドット1つの大きさ、--b はボスの絵の倍率 */}
+        <div className={`bt-stage relative h-[210px] sm:h-[260px] rounded-xl overflow-hidden border border-[#fdd69f]/25 [--z:1.6] [--b:0.46] sm:[--z:2] sm:[--b:0.56] ${shaking ? 'bt-shake' : ''}`}>
           {/* 背景：ゲーム画面の森を半分の大きさで映す（景色は止めておく） */}
           {background && (
             <div className="absolute left-0 bottom-0 w-[200%] h-[200%] origin-bottom-left scale-50 pointer-events-none" aria-hidden>
@@ -186,49 +153,101 @@ export const BattleScene: React.FC<{ battle: BattleInfo; onDone: () => void; bac
             </div>
           )}
           <div className="absolute inset-0 bg-black/15 pointer-events-none" />
+          {/* 当たった瞬間の白い光 */}
+          {phase === 'hit' && <div className="bt-flash absolute inset-0 pointer-events-none" />}
 
-          {/* ボス（右）：右下にそろえる。ビームはコマの左端まで伸びる */}
-          <div className={`battle-boss absolute bottom-[14px] -right-[4%] battle-boss--${phase}`} aria-hidden>
-            {bossBeaming ? (
-              <Sprite key="beam" sheet={BOSS_BEAM} scale="var(--k)" loop={false} onFrame={onBeamFrame} />
-            ) : (
-              <Sprite key="idle" sheet={BOSS_IDLE} scale="var(--k)" />
+          {/* ボス（右） */}
+          <div
+            className={`bt-boss absolute bottom-[14px] right-[3%] bt-boss--${phase}`}
+            style={{ width: `calc(${BOSS_STILL.w}px * var(--b))`, height: `calc(${BOSS_STILL.h}px * var(--b))` }}
+            aria-hidden
+          >
+            <img src={BOSS_STILL.src} alt="" draggable={false} className="bt-boss-img absolute inset-0 w-full h-full" />
+
+            {/* 斬撃と火花 */}
+            {phase === 'hit' && (
+              <>
+                <svg className="bt-slash absolute -left-[6%] -top-[30%] w-[70%] h-[130%] overflow-visible" viewBox="0 0 100 100" preserveAspectRatio="none">
+                  <path className="bt-slash-glow" d="M8 92 Q 30 6 96 22" pathLength={100} vectorEffect="non-scaling-stroke" />
+                  <path className="bt-slash-core" d="M8 92 Q 30 6 96 22" pathLength={100} vectorEffect="non-scaling-stroke" />
+                </svg>
+                <div className="absolute left-[26%] top-[42%]">
+                  {hitSparks.map((s, i) => (
+                    <span
+                      key={i}
+                      className="bt-spark"
+                      style={{ '--dx': `${s.dx}px`, '--dy': `${s.dy}px`, width: s.size, height: s.size, animationDelay: `${s.delay}s` } as React.CSSProperties}
+                    />
+                  ))}
+                </div>
+              </>
             )}
+
+            {/* 倒れる：光の粒になってくずれる */}
+            {phase === 'down' && (
+              <div className="absolute left-[55%] top-[45%]">
+                {dustBits.map((s, i) => (
+                  <span
+                    key={i}
+                    className={`bt-dust ${i % 3 === 0 ? 'is-green' : i % 3 === 1 ? 'is-purple' : ''}`}
+                    style={{ '--dx': `${s.dx * 1.4}px`, '--dy': `${s.dy - 60}px`, width: s.size, height: s.size, animationDelay: `${0.5 + s.delay * 6}s` } as React.CSSProperties}
+                  />
+                ))}
+              </div>
+            )}
+
+            {/* 反撃：光を集めて（口の前）→ ビーム */}
+            <div className="absolute left-[5%] top-[80%]">
+              {phase === 'charge' &&
+                chargeBits.map((s, i) => (
+                  <span
+                    key={i}
+                    className="bt-charge"
+                    style={{ '--dx': `${s.dx}px`, '--dy': `${s.dy}px`, width: s.size, height: s.size, animationDelay: `${(i % 6) * 0.12}s` } as React.CSSProperties}
+                  />
+                ))}
+              {phase === 'charge' && <span className="bt-charge-orb" />}
+              {phase === 'beam' && (
+                <div className="bt-beam">
+                  <span className="bt-beam-glow" />
+                  <span className="bt-beam-core" />
+                  <span className="bt-beam-hit" />
+                </div>
+              )}
+            </div>
           </div>
 
-          {/* 冒険者（左）：攻撃のときは前へ踏みこむ */}
-          <div className={`battle-hero absolute bottom-[10px] -left-[2%] sm:left-[6%] battle-hero--${phase}`} aria-hidden>
-            {heroAttacking ? (
-              <Sprite
-                key="attack"
-                sheet={HERO_ATTACK}
-                scale="var(--k)"
-                loop={false}
-                onFrame={(f) => {
-                  onHeroFrame(f);
-                  onAttackEnd(f);
-                }}
-              />
-            ) : (
-              <Sprite key="idle" sheet={HERO_IDLE} scale="var(--k)" />
-            )}
+          {/* 冒険者（左）。残像は同じ動きを少し遅れて追いかける */}
+          {[3, 2, 1].map((n) => (
+            <img
+              key={n}
+              src={HERO_STAND.src}
+              alt=""
+              draggable={false}
+              aria-hidden
+              className={`bt-hero bt-ghost bt-ghost-${n} bt-hero--${phase}`}
+              style={{ width: `calc(${HERO_STAND.w}px * var(--z))` }}
+            />
+          ))}
+          <div className={`bt-hero bt-hero--${phase}`} style={{ width: `calc(${HERO_STAND.w}px * var(--z))` }} aria-hidden>
+            <img src={HERO_STAND.src} alt="" draggable={false} className="bt-hero-img w-full" />
           </div>
 
           {/* ダメージの数字 */}
-          {(phase === 'hit' || phase === 'recover' || phase === 'down') && (
-            <div className="battle-damage absolute right-[18%] top-[14%] text-3xl sm:text-4xl font-black text-yellow-300" aria-hidden>
+          {(phase === 'hit' || phase === 'return' || phase === 'down') && (
+            <div className="bt-damage absolute right-[16%] top-[10%] text-3xl sm:text-4xl font-black text-yellow-300" aria-hidden>
               -{formatMinutes(damage)}
             </div>
           )}
           {/* 反撃をたえた */}
-          {phase === 'endure' && (
-            <div className="battle-endure absolute left-[6%] top-[12%] text-lg sm:text-xl font-black text-sky-200" aria-hidden>
+          {(phase === 'beam' || phase === 'after') && (
+            <div className="bt-endure absolute left-[5%] top-[10%] text-lg sm:text-xl font-black text-sky-200" aria-hidden>
               たえた！
             </div>
           )}
           {/* 撃破 */}
           {phase === 'down' && (
-            <div className="battle-win absolute inset-0 flex items-center justify-center">
+            <div className="bt-win absolute inset-0 flex items-center justify-center">
               <p className="text-4xl sm:text-5xl font-black text-[#fdd69f] tracking-widest">撃破！</p>
             </div>
           )}
@@ -237,7 +256,7 @@ export const BattleScene: React.FC<{ battle: BattleInfo; onDone: () => void; bac
         <p className="mt-3 text-center text-[11px] text-white/50">
           {defeated
             ? 'ボスを倒しました！'
-            : phase === 'counter' || phase === 'endure'
+            : phase === 'charge' || phase === 'beam' || phase === 'after'
               ? 'ボスの反撃！ でも冒険者はたえた'
               : `勉強した ${formatMinutes(damage)} がダメージになります`}
           （画面を押すと飛ばせます）
