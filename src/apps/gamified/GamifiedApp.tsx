@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { GakushuSender } from '../../components/GakushuSender';
 import { 
   Flame, 
   Zap, 
@@ -1278,6 +1279,9 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
                     </div>
 
                     <SceneryPicker level={level} current={scenery.id} onPick={pickScenery} />
+
+                    {/* 学校の学習記録アプリへ送る */}
+                    <GakushuSender logs={logs} theme="game" scope="gamified" />
 
                     <div className="space-y-2 pt-2">
                       <button

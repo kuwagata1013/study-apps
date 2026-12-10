@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { GakushuSender } from '../../components/GakushuSender';
 import { 
   Clock, 
   BarChart2, 
@@ -714,6 +715,9 @@ export const SimpleApp: React.FC<SimpleAppProps> = ({
         {/* ===== TAB 5: マイページ ===== */}
         {activeTab === 'profile' && (
           <div className="space-y-4 md:max-w-2xl md:mx-auto">
+            {/* 学校の学習記録アプリへ送る */}
+            <GakushuSender logs={logs} theme="light" scope="simple" />
+
             {/* システム連携・モード切替・管理者認証ボタン */}
             <div className="bg-white rounded-3xl p-6 shadow-sm border border-gray-100 space-y-3">
               <h2 className="text-base font-bold text-gray-900 flex items-center gap-2 border-b pb-3">
