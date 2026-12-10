@@ -23,7 +23,7 @@ export interface DialogEntry extends AlertOptions, ConfirmOptions {
 }
 
 let nextId = 1;
-let state: { queue: DialogEntry[]; theme: DialogTheme } = { queue: [], theme: 'light' };
+let state: { queue: DialogEntry[]; theme: DialogTheme; paused: boolean } = { queue: [], theme: 'light', paused: false };
 const listeners = new Set<() => void>();
 const setState = (next: Partial<typeof state>) => {
   state = { ...state, ...next };
@@ -38,6 +38,8 @@ export const subscribeDialogs = (listener: () => void) => {
 };
 export const getDialogState = () => state;
 export const setDialogTheme = (theme: DialogTheme) => setState({ theme });
+// 演出（ボスとの戦闘など）の間は、ポップアップを出さずに待たせる（解除すると順番に出る）
+export const setDialogsPaused = (paused: boolean) => setState({ paused });
 
 export const closeDialog = (id: number, value: string | null) => {
   const entry = state.queue.find((d) => d.id === id);

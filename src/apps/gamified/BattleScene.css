@@ -1,0 +1,129 @@
+/* 週のボスとの戦闘の演出 */
+.battle-overlay {
+  animation: battle-fade 0.25s ease-out;
+}
+@keyframes battle-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.battle-stage {
+  background:
+    radial-gradient(ellipse at 70% 80%, rgba(244, 63, 94, 0.18), transparent 60%),
+    linear-gradient(to bottom, #1b2a33 0%, #24323a 55%, #3a2a1c 100%);
+}
+
+/* 冒険者：駆け寄る → 戻る */
+.battle-hero {
+  transition: transform 0.25s cubic-bezier(0.3, 0, 0.2, 1);
+}
+.battle-hero--enter { transform: translateX(-30px); opacity: 0; animation: battle-hero-in 0.4s ease-out forwards; }
+@keyframes battle-hero-in {
+  to { transform: translateX(0); opacity: 1; }
+}
+.battle-hero--dash,
+.battle-hero--hit { transform: translateX(min(42vw, 230px)); }
+.battle-hero--hit { animation: battle-lunge 0.2s ease-out; }
+@keyframes battle-lunge {
+  50% { transform: translateX(min(44vw, 245px)) rotate(8deg); }
+}
+.battle-hero--back,
+.battle-hero--down,
+.battle-hero--end { transform: translateX(0); transition-duration: 0.45s; }
+
+/* ボス：ゆらゆら → 当たると赤く光ってゆれる → 倒れる */
+.battle-boss { animation: battle-boss-idle 2s ease-in-out infinite; }
+@keyframes battle-boss-idle {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+.battle-boss--hit {
+  animation: battle-boss-hit 0.45s ease-out;
+  filter: drop-shadow(0 0 12px rgba(244, 63, 94, 0.9)) brightness(1.6) sepia(0.6) hue-rotate(-30deg) saturate(3);
+}
+@keyframes battle-boss-hit {
+  0% { transform: translateX(0); }
+  20% { transform: translateX(14px) rotate(6deg); }
+  40% { transform: translateX(-10px) rotate(-4deg); }
+  60% { transform: translateX(7px) rotate(2deg); }
+  80% { transform: translateX(-3px); }
+  100% { transform: translateX(0); }
+}
+.battle-boss--down { animation: battle-boss-down 1.2s ease-in forwards; }
+@keyframes battle-boss-down {
+  0% { transform: scale(1); filter: brightness(1); opacity: 1; }
+  15% { transform: scale(1.12) rotate(-6deg); filter: brightness(3); }
+  30% { transform: scale(1.05) rotate(5deg); filter: brightness(1); }
+  45% { transform: scale(1.1) rotate(-4deg); filter: brightness(3); }
+  100% { transform: scale(0.2) rotate(40deg) translateY(40px); filter: brightness(4); opacity: 0; }
+}
+.battle-boss--end { opacity: 0; }
+
+/* 斬撃：白い線がななめに走る */
+.battle-slash {
+  width: 150px;
+  height: 150px;
+  pointer-events: none;
+}
+.battle-slash::before,
+.battle-slash::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 170px;
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, #fff 40%, #fde68a 60%, transparent);
+  box-shadow: 0 0 14px rgba(255, 255, 255, 0.9);
+  transform-origin: center;
+  transform: translate(-50%, -50%) rotate(-35deg) scaleX(0);
+}
+.battle-slash::before { animation: battle-slash-a 0.35s ease-out forwards; }
+.battle-slash::after { animation: battle-slash-b 0.35s ease-out 0.08s forwards; transform: translate(-50%, -50%) rotate(35deg) scaleX(0); }
+@keyframes battle-slash-a {
+  0% { opacity: 1; transform: translate(-50%, -50%) rotate(-35deg) scaleX(0); }
+  50% { opacity: 1; transform: translate(-50%, -50%) rotate(-35deg) scaleX(1); }
+  100% { opacity: 0; transform: translate(-50%, -50%) rotate(-35deg) scaleX(1.1); }
+}
+@keyframes battle-slash-b {
+  0% { opacity: 1; transform: translate(-50%, -50%) rotate(35deg) scaleX(0); }
+  50% { opacity: 1; transform: translate(-50%, -50%) rotate(35deg) scaleX(1); }
+  100% { opacity: 0; transform: translate(-50%, -50%) rotate(35deg) scaleX(1.1); }
+}
+
+/* ダメージの数字：はねて上に消える */
+.battle-damage {
+  text-shadow: 0 2px 0 #7c2d12, 0 0 10px rgba(0, 0, 0, 0.8);
+  animation: battle-damage 1.4s ease-out forwards;
+}
+@keyframes battle-damage {
+  0% { transform: translateY(10px) scale(0.6); opacity: 0; }
+  15% { transform: translateY(-14px) scale(1.25); opacity: 1; }
+  30% { transform: translateY(-6px) scale(1); }
+  75% { opacity: 1; }
+  100% { transform: translateY(-40px); opacity: 0; }
+}
+
+/* 撃破の文字 */
+.battle-win p {
+  text-shadow: 0 3px 0 #7c2d12, 0 0 24px rgba(253, 214, 159, 0.9);
+  animation: battle-win 0.6s cubic-bezier(0.2, 1.6, 0.4, 1) 0.5s both;
+}
+@keyframes battle-win {
+  from { transform: scale(2.4); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .battle-overlay,
+  .battle-hero,
+  .battle-boss,
+  .battle-damage,
+  .battle-win p,
+  .battle-slash::before,
+  .battle-slash::after {
+    animation-duration: 0.01s !important;
+    transition-duration: 0.01s !important;
+  }
+}

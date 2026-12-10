@@ -36,6 +36,7 @@ import './GameStage.css';
 import GameStats from './GameStats';
 import AchievementsPanel from './AchievementsPanel';
 import BossPanel from './BossPanel';
+import BattleScene, { type BattleInfo } from './BattleScene';
 import { achievementStats, ACHIEVEMENTS, loadSeenAchievements, saveSeenAchievements, unlockedIds } from './achievements';
 import { BOSS_REWARD_EXP, bossNotified, bossWeeks, loadBossWins, saveBossWins, setBossNotified, type BossWeek } from './weeklyBoss';
 import {
@@ -138,7 +139,7 @@ import {
   type QuestLog
 } from './dailyQuests';
 import { getParticipantId } from '../../lib/participant';
-import { showAlert, showConfirm } from '../../lib/dialog';
+import { setDialogsPaused, showAlert, showConfirm } from '../../lib/dialog';
 
 interface GamifiedAppProps {
   user?: any;
@@ -275,6 +276,8 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
   const [bossWins, setBossWins] = useState<string[]>(() => loadBossWins());
   // 端末の記録を読み込み終えたか（実績・ボスの知らせを、読み込み前の空の記録で判定しないため）
   const [dataReady, setDataReady] = useState(false);
+  // 記録したときのボスとの戦闘の演出
+  const [battle, setBattle] = useState<BattleInfo | null>(null);
 
   // 5. BGM関連ステート
   const {
@@ -740,6 +743,14 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
     }
     if (focused) trackEvent('focus_bonus', { label: subject, seconds: Math.max(bestRun, runSeconds) });
 
+    // 週のボスに攻撃（今週の分が増えたら戦闘の演出。終わるまでほかのポップアップは待たせる）
+    const bossBefore = bossWeeks(logs, bossWins, studyNow()).current;
+    const bossAfter = bossWeeks(updatedLogs, bossWins, studyNow()).current;
+    if (bossAfter.weekKey === bossBefore.weekKey && bossAfter.damage > bossBefore.damage && bossBefore.damage < bossBefore.hp) {
+      setDialogsPaused(true);
+      setBattle({ key: Date.now(), boss: bossAfter.boss, hp: bossAfter.hp, before: bossBefore.damage, after: bossAfter.damage });
+    }
+
     const rows = [{ label: '学習時間', value: `+${baseTimeExp} EXP` }];
     if (streakExp > 0) rows.push({ label: `連続ボーナス（+${Math.round(bonusRate * 100)}%）`, value: `+${streakExp} EXP` });
     if (focused) {
@@ -893,6 +904,27 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
     >
 
       {/* ===== 画面いっぱいのステージ（ほかのタブを開いている間も後ろで動き続ける） ===== */}
+      {battle && (
+        <BattleScene
+          battle={battle}
+          onDone={() => setBattle(null)}
+          hero={
+            <div
+              role="img"
+              aria-label="冒険者"
+              className="[--s:0.42] sm:[--s:0.5]"
+              style={{
+                width: `calc(${WALK_BOX.width}px * var(--s))`,
+                height: `calc(${WALK_BOX.height}px * var(--s))`,
+                backgroundImage: `url(${WALK_SHEET.src})`,
+                backgroundRepeat: 'no-repeat',
+                backgroundSize: `calc(${WALK_SHEET.width}px * var(--s)) calc(${WALK_SHEET.height}px * var(--s))`,
+                backgroundPosition: `calc(${-WALK_FRAMES[0][0]}px * var(--s)) calc(${-WALK_FRAMES[0][1]}px * var(--s))`
+              }}
+            />
+          }
+        />
+      )}
       <div className="fixed inset-0 z-0 overflow-hidden" aria-hidden={activeTab !== 'timer'}>
         <div className="game-world">
           <div className="game-world-inner">

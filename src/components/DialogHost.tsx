@@ -97,8 +97,8 @@ const DialogView: React.FC<{ entry: DialogEntry; theme: DialogTheme }> = ({ entr
 
 // 順番待ちの先頭のポップアップを出す（main.tsx で1つだけ置く）
 const DialogHost: React.FC = () => {
-  const { queue, theme } = useSyncExternalStore(subscribeDialogs, getDialogState);
-  const entry = queue[0];
+  const { queue, theme, paused } = useSyncExternalStore(subscribeDialogs, getDialogState);
+  const entry = paused ? undefined : queue[0];
   return entry ? <DialogView key={entry.id} entry={entry} theme={theme} /> : null;
 };
 

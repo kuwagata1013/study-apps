@@ -37,7 +37,9 @@ export type SeId =
   | 'se_reward'
   | 'se_chest'
   | 'se_crystal'
-  | 'se_login';
+  | 'se_login'
+  | 'se_attack'
+  | 'se_boss_down';
 
 export const SE_SLOTS: (SoundSlotInfo & { id: SeId })[] = [
   { id: 'se_start', kind: 'se', name: '学習開始', mode: 'both', when: '「学習開始」「再開」を押したとき' },
@@ -49,7 +51,9 @@ export const SE_SLOTS: (SoundSlotInfo & { id: SeId })[] = [
   { id: 'se_reward', kind: 'se', name: '報酬の受け取り', mode: 'gamified', when: 'クエストの報酬を受け取ったとき' },
   { id: 'se_chest', kind: 'se', name: '宝箱', mode: 'gamified', when: '集中ボーナス（25分）の宝箱が開いたとき' },
   { id: 'se_crystal', kind: 'se', name: 'ライフクリスタル', mode: 'gamified', when: 'ライフクリスタルをもらった・使ったとき' },
-  { id: 'se_login', kind: 'se', name: 'ログインボーナス', mode: 'gamified', when: 'その日最初に開いたとき' }
+  { id: 'se_login', kind: 'se', name: 'ログインボーナス', mode: 'gamified', when: 'その日最初に開いたとき' },
+  { id: 'se_attack', kind: 'se', name: 'ボスへの攻撃', mode: 'gamified', when: '記録して週のボスに攻撃したとき' },
+  { id: 'se_boss_down', kind: 'se', name: 'ボス撃破', mode: 'gamified', when: '週のボスを倒したとき（戦闘の演出）' }
 ];
 
 export const ALL_SLOTS: SoundSlotInfo[] = [...BGM_SLOTS, ...SE_SLOTS];
@@ -493,7 +497,11 @@ const DEFAULT_SE: Record<Exclude<SeId, 'se_timer_finish'>, Note[]> = {
   se_reward: [[B5, 0, 0.07], [E6, 0.07, 0.26]],
   se_chest: [[C5, 0, 0.07], [D5, 0.06, 0.07], [E5, 0.12, 0.07], [G5, 0.18, 0.07], [A5, 0.24, 0.07], [C6, 0.3, 0.1], [G6, 0.42, 0.3, 'triangle']],
   se_crystal: [[E6, 0, 0.12, 'triangle'], [B6, 0.1, 0.35, 'triangle']],
-  se_login: [[G5, 0, 0.1], [C6, 0.1, 0.1], [E6, 0.2, 0.28, 'triangle']]
+  se_login: [[G5, 0, 0.1], [C6, 0.1, 0.1], [E6, 0.2, 0.28, 'triangle']],
+  // 斬る音（高い音から一気に下がる）
+  se_attack: [[G6, 0, 0.03, 'sawtooth'], [E6, 0.03, 0.03, 'sawtooth'], [B5, 0.06, 0.04, 'sawtooth'], [E5, 0.1, 0.05, 'square'], [C5, 0.15, 0.09, 'square']],
+  // 倒れる音 → ファンファーレ
+  se_boss_down: [[E5, 0, 0.07], [C5, 0.07, 0.07], [G5 / 2, 0.14, 0.16], [C6, 0.42, 0.09], [E6, 0.51, 0.09], [G6, 0.6, 0.4, 'triangle']]
 };
 
 const playNotes = (c: AudioContext, notes: Note[], volume: number) => {
