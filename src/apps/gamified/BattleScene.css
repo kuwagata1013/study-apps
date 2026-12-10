@@ -1,4 +1,4 @@
-/* 週のボスとの戦闘の演出 */
+/* 週のボスとの戦闘の演出（コマ割り画像の動き以外の、ゆれ・光・文字） */
 .battle-overlay {
   animation: battle-fade 0.25s ease-out;
 }
@@ -9,88 +9,51 @@
 
 .battle-stage {
   background:
-    radial-gradient(ellipse at 70% 80%, rgba(244, 63, 94, 0.18), transparent 60%),
+    radial-gradient(ellipse at 72% 85%, rgba(120, 60, 160, 0.25), transparent 60%),
     linear-gradient(to bottom, #1b2a33 0%, #24323a 55%, #3a2a1c 100%);
 }
 
-/* 冒険者：駆け寄る → 戻る */
+/* 冒険者：攻撃のときは前へ踏みこみ、終わったら戻る */
 .battle-hero {
-  transition: transform 0.25s cubic-bezier(0.3, 0, 0.2, 1);
+  transition: transform 0.35s cubic-bezier(0.3, 0, 0.2, 1);
 }
-.battle-hero--enter { transform: translateX(-30px); opacity: 0; animation: battle-hero-in 0.4s ease-out forwards; }
+.battle-hero--enter { animation: battle-hero-in 0.4s ease-out both; }
 @keyframes battle-hero-in {
+  from { transform: translateX(-30px); opacity: 0; }
   to { transform: translateX(0); opacity: 1; }
 }
-.battle-hero--dash,
-.battle-hero--hit { transform: translateX(min(42vw, 230px)); }
-.battle-hero--hit { animation: battle-lunge 0.2s ease-out; }
-@keyframes battle-lunge {
-  50% { transform: translateX(min(44vw, 245px)) rotate(8deg); }
+.battle-hero--attack,
+.battle-hero--hit { transform: translateX(22%); }
+/* ビームを受けてたえる：青白く光ってゆれる */
+.battle-hero--endure { animation: battle-endure 0.18s linear infinite; filter: brightness(1.5) drop-shadow(0 0 10px rgba(190, 255, 190, 0.8)); }
+@keyframes battle-endure {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  75% { transform: translateX(3px); }
 }
-.battle-hero--back,
-.battle-hero--down,
-.battle-hero--end { transform: translateX(0); transition-duration: 0.45s; }
 
-/* ボス：ゆらゆら → 当たると赤く光ってゆれる → 倒れる */
-.battle-boss { animation: battle-boss-idle 2s ease-in-out infinite; }
-@keyframes battle-boss-idle {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-6px); }
-}
+/* ボス：当たると赤く光ってゆれる → 倒れると光りながら消える */
 .battle-boss--hit {
-  animation: battle-boss-hit 0.45s ease-out;
-  filter: drop-shadow(0 0 12px rgba(244, 63, 94, 0.9)) brightness(1.6) sepia(0.6) hue-rotate(-30deg) saturate(3);
+  animation: battle-boss-hit 0.5s ease-out;
+  filter: drop-shadow(0 0 12px rgba(244, 63, 94, 0.9)) brightness(1.7);
 }
 @keyframes battle-boss-hit {
   0% { transform: translateX(0); }
-  20% { transform: translateX(14px) rotate(6deg); }
-  40% { transform: translateX(-10px) rotate(-4deg); }
-  60% { transform: translateX(7px) rotate(2deg); }
+  20% { transform: translateX(14px) rotate(3deg); }
+  40% { transform: translateX(-10px) rotate(-2deg); }
+  60% { transform: translateX(7px); }
   80% { transform: translateX(-3px); }
   100% { transform: translateX(0); }
 }
-.battle-boss--down { animation: battle-boss-down 1.2s ease-in forwards; }
+.battle-boss--down { animation: battle-boss-down 1.3s ease-in forwards; transform-origin: 70% 90%; }
 @keyframes battle-boss-down {
-  0% { transform: scale(1); filter: brightness(1); opacity: 1; }
-  15% { transform: scale(1.12) rotate(-6deg); filter: brightness(3); }
-  30% { transform: scale(1.05) rotate(5deg); filter: brightness(1); }
-  45% { transform: scale(1.1) rotate(-4deg); filter: brightness(3); }
-  100% { transform: scale(0.2) rotate(40deg) translateY(40px); filter: brightness(4); opacity: 0; }
+  0% { filter: brightness(1); opacity: 1; transform: scale(1); }
+  12% { filter: brightness(3); transform: scale(1.04) rotate(-2deg); }
+  25% { filter: brightness(1); transform: scale(1) rotate(2deg); }
+  40% { filter: brightness(3); transform: scale(1.04) rotate(-2deg); }
+  100% { filter: brightness(5) blur(2px); opacity: 0; transform: scale(0.6) translateY(20px); }
 }
 .battle-boss--end { opacity: 0; }
-
-/* 斬撃：白い線がななめに走る */
-.battle-slash {
-  width: 150px;
-  height: 150px;
-  pointer-events: none;
-}
-.battle-slash::before,
-.battle-slash::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 170px;
-  height: 6px;
-  border-radius: 999px;
-  background: linear-gradient(90deg, transparent, #fff 40%, #fde68a 60%, transparent);
-  box-shadow: 0 0 14px rgba(255, 255, 255, 0.9);
-  transform-origin: center;
-  transform: translate(-50%, -50%) rotate(-35deg) scaleX(0);
-}
-.battle-slash::before { animation: battle-slash-a 0.35s ease-out forwards; }
-.battle-slash::after { animation: battle-slash-b 0.35s ease-out 0.08s forwards; transform: translate(-50%, -50%) rotate(35deg) scaleX(0); }
-@keyframes battle-slash-a {
-  0% { opacity: 1; transform: translate(-50%, -50%) rotate(-35deg) scaleX(0); }
-  50% { opacity: 1; transform: translate(-50%, -50%) rotate(-35deg) scaleX(1); }
-  100% { opacity: 0; transform: translate(-50%, -50%) rotate(-35deg) scaleX(1.1); }
-}
-@keyframes battle-slash-b {
-  0% { opacity: 1; transform: translate(-50%, -50%) rotate(35deg) scaleX(0); }
-  50% { opacity: 1; transform: translate(-50%, -50%) rotate(35deg) scaleX(1); }
-  100% { opacity: 0; transform: translate(-50%, -50%) rotate(35deg) scaleX(1.1); }
-}
 
 /* ダメージの数字：はねて上に消える */
 .battle-damage {
@@ -103,6 +66,16 @@
   30% { transform: translateY(-6px) scale(1); }
   75% { opacity: 1; }
   100% { transform: translateY(-40px); opacity: 0; }
+}
+
+/* 反撃をたえた */
+.battle-endure {
+  text-shadow: 0 2px 0 #1e3a5f, 0 0 10px rgba(0, 0, 0, 0.8);
+  animation: battle-endure-text 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+@keyframes battle-endure-text {
+  from { transform: scale(1.8); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
 }
 
 /* 撃破の文字 */
@@ -120,10 +93,16 @@
   .battle-hero,
   .battle-boss,
   .battle-damage,
-  .battle-win p,
-  .battle-slash::before,
-  .battle-slash::after {
+  .battle-endure,
+  .battle-win p {
     animation-duration: 0.01s !important;
     transition-duration: 0.01s !important;
   }
 }
+
+/* 反撃：ボスが少し前に出てからビームを撃つ（ビームが冒険者に届くように） */
+.battle-boss {
+  transition: transform 0.4s ease-out;
+}
+.battle-boss--counter,
+.battle-boss--endure { transform: translateX(-12%); }

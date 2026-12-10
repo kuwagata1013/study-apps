@@ -5,6 +5,7 @@ import { fetchMembers, fetchMyGroups, type Group } from '../../lib/groups';
 import type { PlayerProfile } from '../../lib/players';
 import { formatMinutes, studyNow, weekStartOf } from './gameStatsUtils';
 import { weekMinutesOf } from './PlayerRanking';
+import { BOSS_STILL_URL } from './battleSprites';
 import { BOSS_HP_MAX, BOSS_HP_MIN, BOSS_REWARD_EXP, bossOfWeek, RAID_HP_PER_MEMBER, type BossWeek } from './weeklyBoss';
 
 // 体力のバー（残り）
@@ -34,9 +35,13 @@ const BossCard: React.FC<{ week: BossWeek; label: string; onClaim: (week: BossWe
       }`}
     >
       <div className="flex items-center gap-3">
-        <div className={`text-4xl leading-none select-none ${defeated ? 'grayscale opacity-50' : 'boss-idle'}`} aria-hidden>
-          {boss.icon}
-        </div>
+        <img
+          src={BOSS_STILL_URL}
+          alt=""
+          aria-hidden
+          draggable={false}
+          className={`w-16 h-auto shrink-0 select-none [image-rendering:pixelated] ${defeated ? 'grayscale opacity-50' : 'boss-idle'}`}
+        />
         <div className="flex-1 min-w-0">
           <p className="text-[10px] font-bold text-[#fdd69f]/70">{label}</p>
           <p className="text-sm font-black text-white leading-snug">{boss.name}</p>

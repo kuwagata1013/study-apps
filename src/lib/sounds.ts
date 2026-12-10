@@ -39,7 +39,8 @@ export type SeId =
   | 'se_crystal'
   | 'se_login'
   | 'se_attack'
-  | 'se_boss_down';
+  | 'se_boss_down'
+  | 'se_boss_beam';
 
 export const SE_SLOTS: (SoundSlotInfo & { id: SeId })[] = [
   { id: 'se_start', kind: 'se', name: '学習開始', mode: 'both', when: '「学習開始」「再開」を押したとき' },
@@ -53,7 +54,8 @@ export const SE_SLOTS: (SoundSlotInfo & { id: SeId })[] = [
   { id: 'se_crystal', kind: 'se', name: 'ライフクリスタル', mode: 'gamified', when: 'ライフクリスタルをもらった・使ったとき' },
   { id: 'se_login', kind: 'se', name: 'ログインボーナス', mode: 'gamified', when: 'その日最初に開いたとき' },
   { id: 'se_attack', kind: 'se', name: 'ボスへの攻撃', mode: 'gamified', when: '記録して週のボスに攻撃したとき' },
-  { id: 'se_boss_down', kind: 'se', name: 'ボス撃破', mode: 'gamified', when: '週のボスを倒したとき（戦闘の演出）' }
+  { id: 'se_boss_down', kind: 'se', name: 'ボス撃破', mode: 'gamified', when: '週のボスを倒したとき（戦闘の演出）' },
+  { id: 'se_boss_beam', kind: 'se', name: 'ボスの反撃', mode: 'gamified', when: '倒しきれなかったボスがビームで反撃するとき' }
 ];
 
 export const ALL_SLOTS: SoundSlotInfo[] = [...BGM_SLOTS, ...SE_SLOTS];
@@ -501,7 +503,9 @@ const DEFAULT_SE: Record<Exclude<SeId, 'se_timer_finish'>, Note[]> = {
   // 斬る音（高い音から一気に下がる）
   se_attack: [[G6, 0, 0.03, 'sawtooth'], [E6, 0.03, 0.03, 'sawtooth'], [B5, 0.06, 0.04, 'sawtooth'], [E5, 0.1, 0.05, 'square'], [C5, 0.15, 0.09, 'square']],
   // 倒れる音 → ファンファーレ
-  se_boss_down: [[E5, 0, 0.07], [C5, 0.07, 0.07], [G5 / 2, 0.14, 0.16], [C6, 0.42, 0.09], [E6, 0.51, 0.09], [G6, 0.6, 0.4, 'triangle']]
+  se_boss_down: [[E5, 0, 0.07], [C5, 0.07, 0.07], [G5 / 2, 0.14, 0.16], [C6, 0.42, 0.09], [E6, 0.51, 0.09], [G6, 0.6, 0.4, 'triangle']],
+  // ビーム（低い音がうなって伸びる）
+  se_boss_beam: [[C5 / 2, 0, 0.08, 'sawtooth'], [E5 / 2, 0.06, 0.08, 'sawtooth'], [G5 / 2, 0.12, 0.08, 'sawtooth'], [C5, 0.18, 0.5, 'sawtooth'], [G5 / 2, 0.66, 0.3, 'square']]
 };
 
 const playNotes = (c: AudioContext, notes: Note[], volume: number) => {

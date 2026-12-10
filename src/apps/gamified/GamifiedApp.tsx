@@ -37,6 +37,7 @@ import GameStats from './GameStats';
 import AchievementsPanel from './AchievementsPanel';
 import BossPanel from './BossPanel';
 import BattleScene, { type BattleInfo } from './BattleScene';
+import { preloadBattleSprites } from './battleSprites';
 import { achievementStats, ACHIEVEMENTS, loadSeenAchievements, saveSeenAchievements, unlockedIds } from './achievements';
 import { BOSS_REWARD_EXP, bossNotified, bossWeeks, loadBossWins, saveBossWins, setBossNotified, type BossWeek } from './weeklyBoss';
 import {
@@ -297,6 +298,11 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
 
   // 行動データ：表示中のタブと BGM の再生状態
   useScreenTracking(activeTab);
+
+  // 戦闘の演出の絵を先に読んでおく（記録したときに一瞬消えないように）
+  useEffect(() => {
+    preloadBattleSprites();
+  }, []);
 
   // 初回マウントの二重実行を防ぐためのRef
   const hasInitializedRef = useRef(false);
@@ -908,21 +914,7 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
         <BattleScene
           battle={battle}
           onDone={() => setBattle(null)}
-          hero={
-            <div
-              role="img"
-              aria-label="冒険者"
-              className="[--s:0.42] sm:[--s:0.5]"
-              style={{
-                width: `calc(${WALK_BOX.width}px * var(--s))`,
-                height: `calc(${WALK_BOX.height}px * var(--s))`,
-                backgroundImage: `url(${WALK_SHEET.src})`,
-                backgroundRepeat: 'no-repeat',
-                backgroundSize: `calc(${WALK_SHEET.width}px * var(--s)) calc(${WALK_SHEET.height}px * var(--s))`,
-                backgroundPosition: `calc(${-WALK_FRAMES[0][0]}px * var(--s)) calc(${-WALK_FRAMES[0][1]}px * var(--s))`
-              }}
-            />
-          }
+          background={<ForestBackground moving={false} scene={scene} scenery={scenery} />}
         />
       )}
       <div className="fixed inset-0 z-0 overflow-hidden" aria-hidden={activeTab !== 'timer'}>
