@@ -1,11 +1,12 @@
 // 戦闘の演出に使う絵。キャラは止まった絵1枚ずつで、動き（踏みこみ・斬撃・光・ビームなど）はすべてプログラムで付ける
 // - 冒険者：ユーザーが用意した緑の背景の絵から、背景を消してドットの格子（1ドット＝15px）に合わせ直したもの（84×84 ドット）
-// - ボス：カタツムリの動画の1コマから、白い背景を消したもの
+// - ボス：ユーザーが作り直した緑の背景のカタツムリの動画から、じっとしている5コマを平均して、ドットの格子（1ドット＝5.75px）に合わせ直したもの（90×59 ドット）。
+//   鮮やかな緑（背景と、その上の影）だけを消す。殻の深緑は緑の強さが小さいので残る
 import heroStandUrl from '../../assets/battle/hero_stand.png';
-import bossStillUrl from '../../assets/battle/boss_still.webp';
+import bossStillUrl from '../../assets/battle/boss_stand.png';
 
 export const HERO_STAND = { src: heroStandUrl, w: 84, h: 84 };
-export const BOSS_STILL = { src: bossStillUrl, w: 396, h: 240 };
+export const BOSS_STILL = { src: bossStillUrl, w: 90, h: 59 };
 
 // ボスの止まった絵（クエストタブのカードにも使う）
 export const BOSS_STILL_URL = bossStillUrl;

@@ -40,7 +40,7 @@ const BossCard: React.FC<{ week: BossWeek; label: string; onClaim: (week: BossWe
           alt=""
           aria-hidden
           draggable={false}
-          className={`w-16 h-auto shrink-0 select-none [image-rendering:pixelated] ${defeated ? 'grayscale opacity-50' : 'boss-idle'}`}
+          className={`w-[90px] h-auto shrink-0 select-none [image-rendering:pixelated] ${defeated ? 'grayscale opacity-50' : 'boss-idle'}`}
         />
         <div className="flex-1 min-w-0">
           <p className="text-[10px] font-bold text-[#fdd69f]/70">{label}</p>

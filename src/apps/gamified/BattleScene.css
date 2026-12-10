@@ -75,6 +75,18 @@ img.bt-hero { image-rendering: pixelated; display: block; }
 
 /* ===== ボス ===== */
 .bt-boss { transform-origin: 60% 100%; }
+.bt-boss-img { image-rendering: pixelated; }
+/* 足もとの影（絵には影がないので、ここで付ける） */
+.bt-ground {
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  bottom: -4px;
+  height: 10px;
+  border-radius: 9999px;
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.45), transparent 70%);
+}
+.bt-hero .bt-ground { left: 18%; right: 38%; }
 .bt-boss-img { transform-origin: 60% 100%; animation: bt-boss-breathe 2.4s ease-in-out infinite; }
 @keyframes bt-boss-breathe {
   0%, 100% { transform: scale(1, 1); }

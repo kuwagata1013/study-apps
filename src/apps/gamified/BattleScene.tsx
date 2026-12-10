@@ -144,8 +144,8 @@ export const BattleScene: React.FC<{ battle: BattleInfo; onDone: () => void; bac
           </div>
         </div>
 
-        {/* 戦う場面。--z は冒険者のドット1つの大きさ、--b はボスの絵の倍率 */}
-        <div className={`bt-stage relative h-[210px] sm:h-[260px] rounded-xl overflow-hidden border border-[#fdd69f]/25 [--z:1.6] [--b:0.46] sm:[--z:2] sm:[--b:0.56] ${shaking ? 'bt-shake' : ''}`}>
+        {/* 戦う場面。--z は冒険者のドット1つの大きさ、--b はボスのドット1つの大きさ */}
+        <div className={`bt-stage relative h-[210px] sm:h-[260px] rounded-xl overflow-hidden border border-[#fdd69f]/25 [--z:1.6] [--b:2.1] sm:[--z:2] sm:[--b:2.6] ${shaking ? 'bt-shake' : ''}`}>
           {/* 背景：ゲーム画面の森を半分の大きさで映す（景色は止めておく） */}
           {background && (
             <div className="absolute left-0 bottom-0 w-[200%] h-[200%] origin-bottom-left scale-50 pointer-events-none" aria-hidden>
@@ -162,6 +162,7 @@ export const BattleScene: React.FC<{ battle: BattleInfo; onDone: () => void; bac
             style={{ width: `calc(${BOSS_STILL.w}px * var(--b))`, height: `calc(${BOSS_STILL.h}px * var(--b))` }}
             aria-hidden
           >
+            <span className="bt-ground" />
             <img src={BOSS_STILL.src} alt="" draggable={false} className="bt-boss-img absolute inset-0 w-full h-full" />
 
             {/* 斬撃と火花 */}
@@ -197,7 +198,7 @@ export const BattleScene: React.FC<{ battle: BattleInfo; onDone: () => void; bac
             )}
 
             {/* 反撃：光を集めて（口の前）→ ビーム */}
-            <div className="absolute left-[5%] top-[80%]">
+            <div className="absolute left-[3%] top-[84%]">
               {phase === 'charge' &&
                 chargeBits.map((s, i) => (
                   <span
@@ -230,6 +231,7 @@ export const BattleScene: React.FC<{ battle: BattleInfo; onDone: () => void; bac
             />
           ))}
           <div className={`bt-hero bt-hero--${phase}`} style={{ width: `calc(${HERO_STAND.w}px * var(--z))` }} aria-hidden>
+            <span className="bt-ground" />
             <img src={HERO_STAND.src} alt="" draggable={false} className="bt-hero-img w-full" />
           </div>
 
