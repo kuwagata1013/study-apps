@@ -230,7 +230,21 @@ export const SoundSettingsPanel: React.FC = () => {
           「完全に削除」で曲を消して枠を空けられます（全部消すと、その版では BGM を流せなくなります）。空いた枠には「曲を入れる」で自分の曲を入れられます。
           「名前を変える」はどの曲にも使えます。シンプル版とゲーム版で曲の数をそろえると、研究の条件がそろいます。
         </p>
-        <ul className="grid lg:grid-cols-2 gap-2">{BGM_SLOTS.map(row)}</ul>
+        <p className="text-[10px] text-amber-300/90">曲はモードごとに別々です。シンプル版の枠に入れた曲は、ゲーム版には出ません（両方で流すなら、それぞれの枠に入れてください）。</p>
+        <div className="grid lg:grid-cols-2 gap-3">
+          {(['simple', 'gamified'] as const).map((m) => {
+            const slots = BGM_SLOTS.filter((b) => b.mode === m);
+            const shown = slots.filter((b) => !overrides[b.id]?.off).length;
+            return (
+              <div key={m} className="space-y-2">
+                <p className="text-[11px] font-bold text-sky-300">
+                  {MODE_LABEL[m]}の BGM <span className="text-neutral-500 font-normal">（アプリに出る曲：{shown}曲）</span>
+                </p>
+                <ul className="space-y-2">{slots.map(row)}</ul>
+              </div>
+            );
+          })}
+        </div>
       </section>
 
       <section className="space-y-2">
