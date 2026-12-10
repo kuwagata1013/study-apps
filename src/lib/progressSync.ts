@@ -98,6 +98,8 @@ const unionArrays = (a: unknown[], b: unknown[]) => {
   return byTime ? out.sort((x, y) => Number((y as { id: string }).id) - Number((x as { id: string }).id)) : out;
 };
 
+const LEVEL_KEY = 'gamified_level';
+const EXP_KEY = 'gamified_exp';
 export const mergeProgress = (local: Data, remote: Data, localIsNewer: boolean): Data => {
   const out: Data = {};
   for (const k of new Set([...Object.keys(local), ...Object.keys(remote)])) {
@@ -110,6 +112,17 @@ export const mergeProgress = (local: Data, remote: Data, localIsNewer: boolean):
     const la = parseArray(l);
     const ra = parseArray(r);
     out[k] = la && ra ? JSON.stringify(unionArrays(localIsNewer ? la : ra, localIsNewer ? ra : la)) : localIsNewer ? l : r;
+  }
+  // レベルと EXP は新しさではなく高いほうを残す（下がることはないので）。
+  // 別の端末で Lv1 から始まった記録や、古い記録が、高いレベルを上書きしないように。レベルと EXP は同じ側からそろえて取る
+  const progressOf = (d: Data) => [Number(d[LEVEL_KEY]) || 0, Number(d[EXP_KEY]) || 0] as const;
+  if (local[LEVEL_KEY] !== undefined && remote[LEVEL_KEY] !== undefined) {
+    const [ll, le] = progressOf(local);
+    const [rl, re] = progressOf(remote);
+    const higher = ll > rl || (ll === rl && le >= re) ? local : remote;
+    for (const k of [LEVEL_KEY, EXP_KEY]) {
+      if (higher[k] !== undefined) out[k] = higher[k];
+    }
   }
   return out;
 };
