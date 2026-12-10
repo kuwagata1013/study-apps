@@ -1,6 +1,7 @@
 // 減算タイマーが終わったときのお知らせ（音・振動・通知）。両モード共通
 import { useEffect, useSyncExternalStore } from 'react';
 import { duckBgm } from './bgm';
+import { getOverride, soundBuffer } from './sounds';
 
 // ===== 設定（端末に覚えておく） =====
 export interface AlarmSettings {
@@ -98,6 +99,7 @@ const retry = () => {
 const ring = (ms: number) => {
   stopSound();
   if (!settings.sound) return;
+  if (getOverride('se_timer_finish')?.off) return; // 管理者が「鳴らさない」にしている
   setAudioSession('playback');
   prepareAlarm();
   if (!ctx) return;
@@ -105,7 +107,24 @@ const ring = (ms: number) => {
   master = ctx.createGain();
   master.gain.value = settings.volume;
   master.connect(ctx.destination);
-  schedule(ctx, master, ms / 1000);
+  // 管理者が差し替えた音があれば、それをくり返し鳴らす
+  const replaced = getOverride('se_timer_finish');
+  if (replaced?.url) {
+    const out = master;
+    const c = ctx;
+    void soundBuffer('se_timer_finish', c).then((buffer) => {
+      if (master !== out) return;
+      if (!buffer) return schedule(c, out, ms / 1000);
+      const src = c.createBufferSource();
+      src.buffer = buffer;
+      src.loop = true;
+      src.connect(out);
+      src.start();
+      src.stop(c.currentTime + ms / 1000);
+    });
+  } else {
+    schedule(ctx, master, ms / 1000);
+  }
   document.addEventListener('pointerdown', retry);
   document.addEventListener('visibilitychange', retry);
   stopTimer = setTimeout(stopSound, ms);

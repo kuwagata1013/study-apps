@@ -58,7 +58,9 @@ import { useScreenTracking } from '../../lib/useResearchTracking';
 import { useBgm } from '../../lib/useBgm';
 import walkSheetUrl from '../../assets/character/walk_sheet.png';
 import sitUrl from '../../assets/character/sit.png';
-import { BGM_TRACKS, bgmName, type BgmTrack } from './bgmTracks';
+import { BGM_TRACKS, bgmDesc, bgmName, type BgmTrack } from './bgmTracks';
+import { playSe, useSoundOverrides } from '../../lib/sounds';
+import SeSettings from '../../components/SeSettings';
 import Equalizer from '../../components/Equalizer';
 import TimerFinishDialog from '../../components/TimerFinishDialog';
 import ContactForm from '../../components/ContactForm';
@@ -250,6 +252,7 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
   const [targetMinutes, setTargetMinutes] = useState(restored?.target ?? 25);
   const baseScene = useScene(); // 背景の時間帯と天気
   const sceneOverride = useSceneOverride(); // オフライン版で確認用に選んだ背景
+  useSoundOverrides(); // 管理者が差し替えた BGM の名前を出すため
   const [sceneryId, setSceneryId] = useState<string>(loadSceneryId); // 選んでいる景色
   const [timerFinished, setTimerFinished] = useState(restored?.finished ?? false); // 減算が終わったときのポップアップ
   // 集中ボーナス用：今回止めずに続けている秒数と、この計測での最長
@@ -354,7 +357,12 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
     if (lastLoginDate !== todayStr) {
       localStorage.setItem('gamified_last_login_date', todayStr);
       addExp(50);
-      showAlert({ icon: 'gift', title: 'デイリーログインボーナス！', message: '本日最初のログインで\n+50 EXP を獲得しました！' });
+      showAlert({
+        icon: 'gift',
+        title: 'デイリーログインボーナス！',
+        message: '本日最初のログインで\n+50 EXP を獲得しました！',
+        onShow: () => void playSe('se_login')
+      });
     }
 
 
@@ -375,7 +383,8 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
           showAlert({
             icon: 'gem',
             title: '連続記録を守りました！',
-            message: `ライフクリスタルを ${missed.length} 個使って、連続記録 ${studyStreak(loadedLogs, nextProtected)} 日を守りました。（残り ${crystals} 個）\n今日も学習して記録をのばしましょう。`
+            message: `ライフクリスタルを ${missed.length} 個使って、連続記録 ${studyStreak(loadedLogs, nextProtected)} 日を守りました。（残り ${crystals} 個）\n今日も学習して記録をのばしましょう。`,
+            onShow: () => void playSe('se_crystal')
           });
         } else {
           showAlert({
@@ -516,6 +525,7 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
           title: `Lv.${LEGEND_LEVEL} 到達！`,
           message: `称号「${levelTitle(LEGEND_LEVEL)}」を手に入れました！\nここまで続けたあなたは本物の伝説です。この先にもさらに上の称号が待っています。${sceneryText}`,
           onShow: () => {
+            void playSe('se_level_up');
             fire(0.2);
             fire(0.8);
             setTimeout(() => fire(0.5), 400);
@@ -527,6 +537,7 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
           title: 'レベルアップ！',
           message: `Lv.${after.level} になりました！` + (newTitle ? `\n新しい称号「${newTitle}」を手に入れました！` : '') + sceneryText,
           onShow: () => {
+            void playSe('se_level_up');
             confetti({ particleCount: newTitle ? 200 : 120, spread: newTitle ? 100 : 80, origin: { y: 0.6 } });
           }
         });
@@ -568,6 +579,7 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
       total += allClearExp();
     }
     if (total === 0) return;
+    void playSe('se_reward');
 
     // 押したボタンのところから紙吹雪
     const rect = from?.getBoundingClientRect();
@@ -656,7 +668,14 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
       title: '学習を記録しました！',
       message: newlyDone.length > 0 ? 'クエストの報酬はクエストタブで受け取れます' : undefined,
       rows,
-      total: { label: '合計', value: `+${totalExpGained} EXP` }
+      total: { label: '合計', value: `+${totalExpGained} EXP` },
+      // 記録の音 → 宝箱・クエスト達成 → ライフクリスタルの順に鳴らす
+      onShow: () => {
+        void playSe('se_record');
+        if (focused) void playSe('se_chest', { delayMs: 550 });
+        else if (newlyDone.length > 0) void playSe('se_quest', { delayMs: 550 });
+        if (crystalsGained > 0) void playSe('se_crystal', { delayMs: focused || newlyDone.length > 0 ? 1300 : 650 });
+      }
     });
 
     const levelAtSave = level;
@@ -992,6 +1011,7 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
               <button
                 onClick={() => {
                   if (!isActive) prepareAlarm(); // 終わったときに音を出せるようにしておく
+                  void playSe(isActive ? 'se_pause' : 'se_start');
                   trackEvent(isActive ? 'timer_pause' : 'timer_start', { label: subject, seconds });
                   if (isActive) {
                     // 止めたら連続の区切り。それまでの最長だけ覚えておく
@@ -1156,8 +1176,8 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
                               {t.icon}
                             </span>
                             <span className="flex-1 min-w-0">
-                              <span className={`block text-sm font-black ${playing ? 'text-[#312117]' : 'text-white'}`}>{t.name}</span>
-                              <span className={`block text-[11px] truncate ${playing ? 'text-[#312117]/75' : 'text-white/60'}`}>{t.desc}</span>
+                              <span className={`block text-sm font-black truncate ${playing ? 'text-[#312117]' : 'text-white'}`}>{bgmName(t.id)}</span>
+                              <span className={`block text-[11px] truncate ${playing ? 'text-[#312117]/75' : 'text-white/60'}`}>{bgmDesc(t.id)}</span>
                             </span>
                             <span
                               className={`w-9 h-9 shrink-0 rounded-full flex items-center justify-center ${
@@ -1210,6 +1230,8 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
                         <span className="w-9 text-right text-[11px] font-bold text-white/80">{Math.round(bgmVolume * 100)}%</span>
                       </label>
                     </div>
+
+                    <SeSettings theme="game" />
 
                     <p className="text-[10px] text-white/45 text-center">
                       冒険画面の下にある <Music size={10} className="inline -mt-0.5 text-[#fdd69f]" /> ボタンでも再生・停止できます

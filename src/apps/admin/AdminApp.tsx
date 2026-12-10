@@ -1,7 +1,7 @@
 // 管理画面
-// タブ：お問い合わせ／研究データ／参加者（発行・一覧・管理者）／グループ／設定（クエスト・BGM の試聴・オフライン版）
+// タブ：お問い合わせ／研究データ／参加者（発行・一覧・管理者）／グループ／設定（クエスト・BGM と効果音の差し替え・オフライン版）
 import React, { useEffect, useState } from 'react';
-import { Database, Download, Inbox, LogOut, Music, Pause, Play, Settings, Shield, Users, UsersRound } from 'lucide-react';
+import { Database, Download, Inbox, LogOut, Settings, Shield, Users, UsersRound } from 'lucide-react';
 import ResearchDataPanel from './ResearchDataPanel';
 import ParticipantAccountsPanel from './ParticipantAccountsPanel';
 import IssueAccountsForm from './IssueAccountsForm';
@@ -11,9 +11,8 @@ import AdminGroupsPanel from './AdminGroupsPanel';
 import InquiriesPanel from './InquiriesPanel';
 import { auth } from '../../firebase';
 import { recordAdminProfile } from '../../lib/admins';
-import { BGM_SOURCES } from '../../lib/bgm';
+import SoundSettingsPanel from './SoundSettingsPanel';
 import { fetchInquiries } from '../../lib/inquiries';
-import { showAlert } from '../../lib/dialog';
 
 interface AdminAppProps {
   onExitAdmin: () => void;
@@ -35,51 +34,6 @@ const loadTab = (): Tab => {
   } catch {
     return 'research';
   }
-};
-
-// アプリに入っている BGM（シンプル版：雨・波・カフェ、ゲーム版：サイバー・Lo-Fi・ディープ雨）
-const BGM_LIST: { name: string; where: string; url: string }[] = [
-  { name: '雨の音', where: 'シンプル版', url: BGM_SOURCES.rain },
-  { name: '波の音', where: 'シンプル版', url: BGM_SOURCES.waves },
-  { name: 'カフェ', where: 'シンプル版', url: BGM_SOURCES.cafe },
-  { name: 'サイバー', where: 'ゲーム版', url: BGM_SOURCES.cyber },
-  { name: 'Lo-Fi', where: 'ゲーム版', url: BGM_SOURCES.lofi },
-  { name: 'ディープ雨', where: 'ゲーム版', url: BGM_SOURCES.deep_rain }
-];
-
-const BgmPreview: React.FC = () => {
-  const [playing, setPlaying] = useState<{ url: string; audio: HTMLAudioElement } | null>(null);
-  useEffect(() => () => playing?.audio.pause(), [playing]);
-  const toggle = (url: string) => {
-    playing?.audio.pause();
-    if (playing?.url === url) return setPlaying(null);
-    const audio = new Audio(url);
-    audio.play().catch(() => showAlert('音源を再生できませんでした'));
-    setPlaying({ url, audio });
-  };
-  return (
-    <div className="bg-black rounded-3xl p-6 border border-neutral-800 space-y-3 shadow-xl">
-      <h2 className="text-sm font-bold text-white flex items-center gap-2">
-        <Music size={18} className="text-sky-400" /> BGM の試聴
-      </h2>
-      <p className="text-[11px] text-neutral-400">アプリに入っている BGM です（研究の条件として、各モード3曲で固定しています）。</p>
-      <div className="grid sm:grid-cols-2 gap-2">
-        {BGM_LIST.map((t) => (
-          <button
-            key={t.url}
-            onClick={() => toggle(t.url)}
-            className="flex items-center gap-3 p-3 bg-neutral-900 rounded-2xl border border-neutral-800 hover:border-sky-700 text-left"
-          >
-            <span className="p-2 bg-sky-600/20 text-sky-400 rounded-xl shrink-0">{playing?.url === t.url ? <Pause size={16} /> : <Play size={16} />}</span>
-            <span className="min-w-0">
-              <span className="block text-xs font-bold text-white">{t.name}</span>
-              <span className="block text-[10px] text-neutral-500">{t.where}</span>
-            </span>
-          </button>
-        ))}
-      </div>
-    </div>
-  );
 };
 
 export const AdminApp: React.FC<AdminAppProps> = ({ onExitAdmin }) => {
@@ -171,7 +125,7 @@ export const AdminApp: React.FC<AdminAppProps> = ({ onExitAdmin }) => {
         {tab === 'settings' && (
           <>
             <QuestSettingsPanel />
-            <BgmPreview />
+            <SoundSettingsPanel />
             {/* オフライン版のダウンロード（npm run build で一緒に作られる。オフライン版自身と開発中は出さない） */}
             {import.meta.env.PROD && import.meta.env.MODE !== 'offline' && (
               <div className="bg-black rounded-3xl p-5 border border-neutral-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">

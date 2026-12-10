@@ -33,6 +33,7 @@ export type ResearchEventType =
 
 export interface ResearchEventInput {
   label?: string; // 教科・BGM名・クエスト名など
+  variant?: string; // 管理者が差し替えた音の版（BGM のとき。初期の曲なら付けない）
   seconds?: number;
   count?: number;
 }
@@ -67,6 +68,7 @@ const send = (type: ResearchEventType, input: ResearchEventInput = {}) => {
     createdAt: serverTimestamp()
   };
   if (input.label !== undefined) data.label = String(input.label).slice(0, 100);
+  if (input.variant) data.variant = String(input.variant).slice(0, 100);
   if (input.seconds !== undefined && Number.isFinite(input.seconds)) data.seconds = clampInt(input.seconds, 864000);
   if (input.count !== undefined && Number.isFinite(input.count)) data.count = clampInt(input.count, 1000000);
 

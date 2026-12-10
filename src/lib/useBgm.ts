@@ -4,12 +4,16 @@ import { getBgmVolume, playBgm, setBgmVolume, stopBgm, type BgmId } from './bgm'
 import { trackEvent } from './researchEvents';
 import { useBgmTracking } from './useResearchTracking';
 import { showAlert } from './dialog';
+import { soundVariant, useSoundOverrides } from './sounds';
 
 export const useBgm = <T extends string>(initial: T, sources: Record<T, BgmId>) => {
   const [isPlaying, setIsPlaying] = useState(false);
   const [track, setTrack] = useState<T>(initial);
 
-  useBgmTracking(isPlaying, track);
+  // 管理者が差し替えた曲なら、その版も記録する
+  useSoundOverrides();
+  const variantOf = (id: T) => soundVariant(`bgm_${sources[id]}`);
+  useBgmTracking(isPlaying, track, variantOf(track));
 
   // 画面を離れたら止める
   useEffect(() => () => stopBgm(), []);
@@ -35,7 +39,7 @@ export const useBgm = <T extends string>(initial: T, sources: Record<T, BgmId>) 
 
   const select = (id: T) => {
     if (id === track) return;
-    trackEvent('bgm_select', { label: id });
+    trackEvent('bgm_select', { label: id, variant: variantOf(id) });
     setTrack(id);
     if (isPlaying) start(id);
   };
@@ -48,7 +52,7 @@ export const useBgm = <T extends string>(initial: T, sources: Record<T, BgmId>) 
       return;
     }
     if (id !== track) {
-      trackEvent('bgm_select', { label: id });
+      trackEvent('bgm_select', { label: id, variant: variantOf(id) });
       setTrack(id);
     }
     start(id);

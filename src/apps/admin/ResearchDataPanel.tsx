@@ -129,6 +129,7 @@ interface EventRecord {
   screen: string;
   type: string;
   label: string;
+  variant: string; // 管理者が差し替えた BGM の版（初期の曲なら空）
   seconds: number | null;
   count: number | null;
   at: Date | null;
@@ -166,6 +167,7 @@ const toEventRecord = (id: string, d: any): EventRecord => ({
   screen: d.screen || '',
   type: d.type || '',
   label: d.label || '',
+  variant: typeof d.variant === 'string' ? d.variant : '',
   seconds: typeof d.seconds === 'number' ? d.seconds : null,
   count: typeof d.count === 'number' ? d.count : null,
   at: toDate(d.clientAt) ?? toDate(d.createdAt)
@@ -200,12 +202,15 @@ const BGM_NAMES: Record<string, Record<string, string>> = {
   gamified: { cyber: 'サイバー', lofi: 'Lo-Fi', rain: 'ディープ雨' },
   simple: { rain: '雨の音', waves: '波の音', cafe: 'カフェ' }
 };
-const bgmLabel = (mode: string, id: string) => BGM_NAMES[mode]?.[id] ?? (id || '(不明)');
+// 管理者が差し替えた曲は、差し替えた版を後ろに付けて分ける
+const bgmLabel = (mode: string, id: string, variant = '') =>
+  (BGM_NAMES[mode]?.[id] ?? (id || '(不明)')) + (variant ? `［${variant}］` : '');
 
 interface BgmRow {
   key: string;
   mode: string;
   track: string;
+  variant: string;
   name: string;
   selects: number;
   plays: number;
@@ -399,7 +404,7 @@ export const ResearchDataPanel: React.FC = () => {
       if (e.type === 'bgm_stop' && e.label) {
         if (!bgmSeconds.has(e.participantKey)) bgmSeconds.set(e.participantKey, new Map());
         const m = bgmSeconds.get(e.participantKey)!;
-        const name = bgmLabel(e.mode, e.label);
+        const name = bgmLabel(e.mode, e.label, e.variant);
         m.set(name, (m.get(name) ?? 0) + (e.seconds ?? 0));
       }
       switch (e.type) {
@@ -444,10 +449,10 @@ export const ResearchDataPanel: React.FC = () => {
     const rows = new Map<string, BgmRow & { people: Set<string> }>();
     filteredEvents.forEach((e) => {
       if (!['bgm_select', 'bgm_play', 'bgm_stop'].includes(e.type) || !e.label) return;
-      const key = `${e.mode}:${e.label}`;
+      const key = `${e.mode}:${e.label}:${e.variant}`;
       let row = rows.get(key);
       if (!row) {
-        row = { key, mode: e.mode, track: e.label, name: bgmLabel(e.mode, e.label), selects: 0, plays: 0, seconds: 0, participants: 0, people: new Set() };
+        row = { key, mode: e.mode, track: e.label, variant: e.variant, name: bgmLabel(e.mode, e.label, e.variant), selects: 0, plays: 0, seconds: 0, participants: 0, people: new Set() };
         rows.set(key, row);
       }
       if (e.type === 'bgm_select') row.selects++;
@@ -667,9 +672,9 @@ export const ResearchDataPanel: React.FC = () => {
 
   const bgmTable = (): Sheet => ({
     name: 'BGM別',
-    headers: ['モード', '曲ID', '曲名', '選択回数', '再生回数', '再生時間(分)', '再生時間の割合(%)', '再生した人数'],
+    headers: ['モード', '曲ID', '曲名', '差し替え版', '選択回数', '再生回数', '再生時間(分)', '再生時間の割合(%)', '再生した人数'],
     rows: bgmRows.map((r) => [
-      modeLabel(r.mode), r.track, r.name, r.selects, r.plays, round1(r.seconds / 60),
+      modeLabel(r.mode), r.track, bgmLabel(r.mode, r.track), r.variant || '初期の曲', r.selects, r.plays, round1(r.seconds / 60),
       bgmTotalSeconds > 0 ? round1((r.seconds / bgmTotalSeconds) * 100) : 0, r.participants
     ])
   });
@@ -678,11 +683,11 @@ export const ResearchDataPanel: React.FC = () => {
     name: '行動記録',
     headers: [
       'データ', 'データ名', 'イベントID', '日時', '参加者ID', 'UID', '端末ID', '起動ID', 'モード', '画面',
-      '種類', '種類（日本語）', '内容', '秒数', '回数'
+      '種類', '種類（日本語）', '内容', '差し替え版', '秒数', '回数'
     ],
     rows: filteredEvents.map((e) => [
       e.dataset, labelOf(e.dataset), e.id, dateTimeText(e.at), e.participantId, e.uid, e.deviceId, e.sessionId, e.mode, e.screen,
-      e.type, eventLabel(e.type), e.label, e.seconds ?? '', e.count ?? ''
+      e.type, eventLabel(e.type), e.label, e.variant, e.seconds ?? '', e.count ?? ''
     ])
   });
 
@@ -727,7 +732,7 @@ export const ResearchDataPanel: React.FC = () => {
       return `${e.count ?? 0} 回 / ${durationText(e.seconds ?? 0)}（${round1(tapsPerMinute(e.count ?? 0, e.seconds ?? 0))} 回/分）`;
     }
     if (e.type === 'app_launch') return `この端末で通算 ${e.count ?? '-'} 回目`;
-    const parts = [e.label];
+    const parts = [e.type.startsWith('bgm_') && e.label ? bgmLabel(e.mode, e.label, e.variant) : e.label];
     if (e.seconds !== null && e.type !== 'timer_start') parts.push(durationText(e.seconds));
     if (e.count !== null && e.type.startsWith('quest')) parts.push(`目標 ${e.count} 分`);
     return parts.filter(Boolean).join(' / ') || '-';
@@ -1145,7 +1150,7 @@ export const ResearchDataPanel: React.FC = () => {
         <div className="flex flex-wrap gap-2 justify-between items-center">
           <div>
             <h3 className="text-xs font-bold text-white">BGMの利用状況</h3>
-            <p className="text-[10px] text-neutral-500">再生時間の長い順。割合 = その曲の再生時間 ÷ すべての曲の再生時間</p>
+            <p className="text-[10px] text-neutral-500">再生時間の長い順。割合 = その曲の再生時間 ÷ すべての曲の再生時間。管理者が差し替えた曲は［ ］に差し替えた版を付けて分けています</p>
           </div>
           <button
             onClick={exportBgmCsv}

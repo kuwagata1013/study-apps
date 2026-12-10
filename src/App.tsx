@@ -30,6 +30,7 @@ import NameSetup from './apps/start/NameSetup';
 import { claimPlayerName, getCachedName, loadMyName } from './lib/players';
 import { setDialogTheme } from './lib/dialog';
 import { Shield } from 'lucide-react';
+import { loadSounds } from './lib/sounds';
 
 type AppMode = 'start' | 'simple' | 'gamified' | 'admin';
 
@@ -69,6 +70,11 @@ export const App: React.FC = () => {
   const [isCheckingAdmin, setIsCheckingAdmin] = useState(false);
   const [adminAuthError, setAdminAuthError] = useState('');
 
+
+  // 管理者が差し替えた BGM・効果音を読み込む（なければ初期の音のまま）
+  useEffect(() => {
+    void loadSounds();
+  }, []);
 
   // 認証状態の監視
   useEffect(() => {

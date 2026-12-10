@@ -34,6 +34,8 @@ import { studyDayKey, studyNow } from '../../lib/studyDay';
 import { fireAlarm, prepareAlarm, useKeepAwake } from '../../lib/timerAlarm';
 import { signOut } from 'firebase/auth';
 import { showAlert } from '../../lib/dialog';
+import { getOverride, playSe, soundName, useSoundOverrides } from '../../lib/sounds';
+import SeSettings from '../../components/SeSettings';
 
 // 以前の版で最初から入っていた見本タスク（保存データからも取り除く）
 
@@ -61,6 +63,11 @@ const SIMPLE_BGM: { id: SimpleBgm; name: string; desc: string; icon: React.React
   { id: 'waves', name: '波の音', desc: '寄せては返す波でリラックス', icon: <Waves size={18} /> },
   { id: 'cafe', name: 'カフェ', desc: 'ほどよいざわめきで集中', icon: <Coffee size={18} /> }
 ];
+
+// 画面に出す名前と説明（管理者が差し替えた曲なら、その名前）
+const simpleBgmName = (id: SimpleBgm) => soundName(`bgm_${id}`);
+const simpleBgmDesc = (id: SimpleBgm) =>
+  getOverride(`bgm_${id}`) && !getOverride(`bgm_${id}`)?.off ? '管理者が用意した曲' : (SIMPLE_BGM.find((t) => t.id === id)?.desc ?? '');
 
 // 記録が属する学習日（午前4時で日付が変わる）。保存した時刻（ID）から求める。
 // 以前の記録の dateKey は世界標準時の日付だったので、時刻がわかるときはそちらを使う
@@ -103,6 +110,7 @@ export const SimpleApp: React.FC<SimpleAppProps> = ({
     'rain',
     { rain: 'rain', waves: 'waves', cafe: 'cafe' }
   );
+  useSoundOverrides(); // 管理者が差し替えた BGM の名前を出すため
 
   // 行動データ：表示中のタブと BGM の再生状態
   useScreenTracking(activeTab);
@@ -267,7 +275,7 @@ export const SimpleApp: React.FC<SimpleAppProps> = ({
     setElapsedSecondsCount(0);
     setMemo('');
     setSubject('');
-    showAlert(`学習ログを保存しました（${formatTimeDetail(recordSeconds)}）`);
+    showAlert({ message: `学習ログを保存しました（${formatTimeDetail(recordSeconds)}）`, onShow: () => void playSe('se_record') });
   };
 
   // フォーマット関数
@@ -403,6 +411,7 @@ export const SimpleApp: React.FC<SimpleAppProps> = ({
                 <button
                   onClick={() => {
                     if (!isActive) prepareAlarm(); // 終わったときに音を出せるようにしておく
+                    void playSe(isActive ? 'se_pause' : 'se_start');
                     trackEvent(isActive ? 'timer_pause' : 'timer_start', { label: subject, seconds: elapsedSecondsCount });
                     setIsActive(!isActive);
                   }}
@@ -621,7 +630,7 @@ export const SimpleApp: React.FC<SimpleAppProps> = ({
                   style={isPlayingBgm ? ({ ['--eq-color' as string]: '#ffffff' } as React.CSSProperties) : undefined}
                 >
                   {isPlayingBgm && <Equalizer playing className="scale-75" />}
-                  {isPlayingBgm ? `再生中：${SIMPLE_BGM.find((t) => t.id === bgmType)?.name ?? ''}` : '停止中'}
+                  {isPlayingBgm ? `再生中：${simpleBgmName(bgmType)}` : '停止中'}
                 </span>
               </div>
 
@@ -651,8 +660,8 @@ export const SimpleApp: React.FC<SimpleAppProps> = ({
                         {t.icon}
                       </span>
                       <span className="flex-1 min-w-0">
-                        <span className="block text-sm font-bold">{t.name}</span>
-                        <span className={`block text-[11px] truncate ${playing ? 'text-white/70' : 'text-gray-500'}`}>{t.desc}</span>
+                        <span className="block text-sm font-bold truncate">{simpleBgmName(t.id)}</span>
+                        <span className={`block text-[11px] truncate ${playing ? 'text-white/70' : 'text-gray-500'}`}>{simpleBgmDesc(t.id)}</span>
                       </span>
                       <span
                         className={`shrink-0 flex items-center gap-2 ${playing ? 'text-white' : 'text-gray-500'}`}
@@ -690,8 +699,10 @@ export const SimpleApp: React.FC<SimpleAppProps> = ({
                 }`}
               >
                 {isPlayingBgm ? <Pause size={16} /> : <Play size={16} />}
-                {isPlayingBgm ? 'BGMを停止' : `${SIMPLE_BGM.find((t) => t.id === bgmType)?.name ?? ''}を再生`}
+                {isPlayingBgm ? 'BGMを停止' : `${simpleBgmName(bgmType)}を再生`}
               </button>
+
+              <SeSettings theme="light" />
             </div>
           </div>
         )}

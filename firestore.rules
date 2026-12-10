@@ -72,7 +72,7 @@ service cloud.firestore {
     function isValidEvent(d) {
       return d.keys().hasOnly([
           'uid', 'participantId', 'deviceId', 'sessionId', 'mode', 'screen', 'type',
-          'label', 'seconds', 'count', 'dataset', 'clientAt', 'createdAt'
+          'label', 'variant', 'seconds', 'count', 'dataset', 'clientAt', 'createdAt'
         ])
         && d.keys().hasAll([
           'uid', 'participantId', 'deviceId', 'sessionId', 'mode', 'type', 'clientAt', 'createdAt'
@@ -90,6 +90,7 @@ service cloud.firestore {
           'crystal_gain', 'crystal_use', 'focus_bonus'
         ]
         && (!('label' in d) || (d.label is string && d.label.size() <= 100))
+        && (!('variant' in d) || (d.variant is string && d.variant.size() <= 100))
         && (!('seconds' in d) || (d.seconds is int && d.seconds >= 0 && d.seconds <= 864000))
         && (!('count' in d) || (d.count is int && d.count >= 0 && d.count <= 1000000))
         && (!('dataset' in d) || (d.dataset is int && d.dataset >= 1 && d.dataset <= 1000))
@@ -365,6 +366,47 @@ service cloud.firestore {
         && (!('adminMemo' in request.resource.data) || (request.resource.data.adminMemo is string
           && request.resource.data.adminMemo.size() <= 1000))
         && request.resource.data.updatedAt == request.time;
+    }
+
+    // 管理者が差し替えた BGM・効果音。情報（sounds/{枠}）と中身（chunks/{版}_{番号}、文字列にして小分け）。
+    // 誰でも読める（起動時に読むため）。変更は管理者のみ
+    match /sounds/{slot} {
+      allow get, list: if true;
+      allow delete: if isAdmin();
+      allow create, update: if isAdmin()
+        && slot.matches('^(bgm|se)_[a-z_]{1,30}$')
+        && request.resource.data.keys().hasOnly(['name', 'fileName', 'mime', 'size', 'chunks', 'version', 'off', 'updatedAt'])
+        && request.resource.data.name is string && request.resource.data.name.size() <= 40
+        && request.resource.data.fileName is string && request.resource.data.fileName.size() <= 80
+        && request.resource.data.mime is string && request.resource.data.mime.size() <= 40
+        && request.resource.data['size'] is int && request.resource.data['size'] >= 0 && request.resource.data['size'] <= 5242880
+        && request.resource.data.chunks is int && request.resource.data.chunks >= 0 && request.resource.data.chunks <= 8
+        && request.resource.data.version is int
+        && request.resource.data.off is bool
+        && request.resource.data.updatedAt == request.time;
+
+      match /chunks/{chunkId} {
+        allow get: if true;
+        allow list: if isAdmin();
+        allow update: if false;
+        allow delete: if isAdmin();
+        allow create: if isAdmin()
+          && request.resource.data.keys().hasOnly(['data'])
+          && request.resource.data.data is string && request.resource.data.data.size() <= 960000;
+      }
+    }
+
+    // 音の変更履歴。管理者だけが読み書きできる（書き換え・削除はしない）
+    match /soundHistory/{id} {
+      allow read: if isAdmin();
+      allow update, delete: if false;
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly(['slot', 'action', 'fileName', 'name', 'at'])
+        && request.resource.data.slot is string && request.resource.data.slot.size() <= 40
+        && request.resource.data.action in ['replace', 'reset', 'off', 'on', 'rename']
+        && request.resource.data.fileName is string && request.resource.data.fileName.size() <= 80
+        && request.resource.data.name is string && request.resource.data.name.size() <= 40
+        && request.resource.data.at == request.time;
     }
 
     // それ以外はすべて拒否
