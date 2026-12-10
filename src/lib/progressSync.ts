@@ -4,7 +4,7 @@
 // - 合わせ方：学習ログなどの一覧はどちらの端末の分も残す（足し合わせる）。レベル・EXP などの値は、新しく変えたほうを使う
 import { collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
 import { db } from '../firebase';
-import { getLocalDataset } from './dataset';
+import { getLocalDataset, STASH_AT_KEY, STASH_OWNER_KEY, STASH_PREFIX } from './dataset';
 
 type Data = Record<string, string>;
 interface Remote {
@@ -178,10 +178,52 @@ export const pullProgress = async (uid: string): Promise<boolean> => {
     const savedAt = remote && mergedHash === hashOf(remote.data) ? remote.savedAt : Math.max(changedAt, remote?.savedAt ?? 0);
     if (!remote || mergedHash !== hashOf(remote.data)) await saveRemote(uid, dataset, merged, savedAt);
     writeMeta({ uid, dataset, hash: mergedHash, changedAt: savedAt });
+    // ほかのデータの、端末にだけしまってある進み具合もサーバーへ（待たずに裏で）
+    void uploadStashes(uid, dataset, meta?.uid ?? null);
     return mergedHash !== localHash;
   } catch (e) {
     console.warn('記録をサーバーと合わせられませんでした（この端末の記録で続けます）:', e);
     return false;
+  }
+};
+
+// ===== 端末にしまってある、ほかのデータ（記録期間）の進み具合をサーバーへ送る =====
+// 記録期間を切り替えると、それまでの進み具合は端末にだけしまわれる（dataset_stash_N）。
+// そのままだと、あとでそのデータに戻したとき、しまった端末でしか戻せない（別の端末では Lv1 から）。
+// そこでサーバーの progress/{uid}_N にも合わせておく。サーバーにある分を優先し、端末の分は足りないところだけ足す
+// （学習ログは両方残し、レベル・EXP は高いほう）。同じ内容は二度送らない
+const STASH_SENT_PREFIX = 'progress_stash_sent_';
+const uploadStashes = async (uid: string, current: number, fallbackOwner: string | null) => {
+  for (const key of Object.keys(localStorage)) {
+    if (!key.startsWith(STASH_PREFIX)) continue;
+    const n = Number(key.slice(STASH_PREFIX.length));
+    if (!Number.isInteger(n) || n < 1 || n === current) continue;
+    let saved: Record<string, unknown>;
+    try {
+      saved = JSON.parse(localStorage.getItem(key) || 'null') as Record<string, unknown>;
+    } catch {
+      continue;
+    }
+    if (!saved || typeof saved !== 'object') continue;
+    // 前の版でしまった分にはアカウントが書いていない。その端末が最後に使っていたアカウントの分とみなす
+    const owner = typeof saved[STASH_OWNER_KEY] === 'string' ? saved[STASH_OWNER_KEY] : fallbackOwner;
+    if (owner !== uid) continue;
+    const data: Data = {};
+    for (const [k, v] of Object.entries(saved)) if (typeof v === 'string' && PREFIXES.some((p) => k.startsWith(p))) data[k] = v;
+    if (Object.keys(data).length === 0) continue;
+    const hash = hashOf(data);
+    if (localStorage.getItem(STASH_SENT_PREFIX + n) === hash) continue;
+    try {
+      const remote = await fetchRemote(uid, n);
+      const merged = remote ? mergeProgress(data, remote.data, false) : data;
+      if (!remote || hashOf(merged) !== hashOf(remote.data)) {
+        const stashedAt = Number(saved[STASH_AT_KEY]) || 0;
+        await saveRemote(uid, n, merged, remote?.savedAt || stashedAt || Date.now());
+      }
+      localStorage.setItem(STASH_SENT_PREFIX + n, hash);
+    } catch (e) {
+      console.warn(`データ${n}の進み具合をサーバーに送れませんでした（次に開いたときにもう一度送ります）:`, e);
+    }
   }
 };
 

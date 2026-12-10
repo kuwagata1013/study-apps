@@ -545,7 +545,7 @@ export const ResearchDataPanel: React.FC = () => {
 ` +
         `・${labelOf(currentDataset)} までの記録は消えず、この画面で切り替えて見られます
 ` +
-        `・参加者が次にアプリを開くと、端末のレベル・EXP・クエスト・学習履歴が初期化されます（参加者IDは残ります。今の進み具合は端末にしまわれ、あとで「このデータの記録に戻す」と戻ります）`
+        `・参加者が次にアプリを開くと、端末のレベル・EXP・クエスト・学習履歴が初期化されます（参加者IDは残ります。今の進み具合は端末とサーバーにしまわれ、あとで「このデータの記録に戻す」と、別の端末でも戻ります）`
     ));
     if (!ok) return;
     setIsStartingNext(true);
@@ -577,7 +577,7 @@ export const ResearchDataPanel: React.FC = () => {
 ` +
         `・参加者が次にアプリを開くと、端末の進み具合が ${labelOf(n)} のときのものに戻ります
 ` +
-        `  （${labelOf(currentDataset)} の進み具合は端末にしまわれます。${labelOf(n)} の進み具合が残っていない端末は最初からになります）
+        `  （${labelOf(currentDataset)} の進み具合は端末にしまわれます。端末にもサーバーにも ${labelOf(n)} の進み具合が無いアカウントは最初からになります）
 ` +
         `・あとでまた「${labelOf(currentDataset)}」に戻すこともできます`
     ));

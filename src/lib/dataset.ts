@@ -32,7 +32,18 @@ const setLocalDataset = (n: number) => {
   }
 };
 
-const STASH_PREFIX = 'dataset_stash_';
+export const STASH_PREFIX = 'dataset_stash_';
+// しまった進み具合に一緒に書いておく情報（進み具合のキーではないので、戻すときは使わない）
+export const STASH_OWNER_KEY = '__uid';
+export const STASH_AT_KEY = '__stashedAt';
+const stashOwnerNow = (): string | null => {
+  try {
+    const m = JSON.parse(localStorage.getItem('progress_sync') || 'null') as { uid?: unknown } | null;
+    return m && typeof m.uid === 'string' ? m.uid : null;
+  } catch {
+    return null;
+  }
+};
 const isProgressKey = (k: string) => WIPE_KEYS.includes(k) || WIPE_PREFIXES.some((p) => k.startsWith(p));
 
 // 今の進み具合を、データ番号ごとにしまってから消す
@@ -44,6 +55,10 @@ const stashAndWipeLocalProgress = (dataset: number) => {
       const v = localStorage.getItem(k);
       if (v !== null) saved[k] = v;
     });
+    // だれの進み具合か（あとでサーバーのそのアカウントの分へ送るため。progressSync の最後に合わせたアカウント）
+    const owner = stashOwnerNow();
+    if (owner) saved[STASH_OWNER_KEY] = owner;
+    saved[STASH_AT_KEY] = String(Date.now());
     try {
       localStorage.setItem(STASH_PREFIX + dataset, JSON.stringify(saved));
     } catch (e) {

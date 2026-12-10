@@ -27,7 +27,7 @@ Promise.all([syncDataset(), syncQuestConfig()]).then(([change]) => {
         ? `新しい記録期間（データ${change.to}）が始まりました。\nレベル・EXP・クエスト・学習履歴を初期化しました。`
         : change.restored
           ? `記録期間がデータ${change.to}に切り替わりました。\nこの端末に残っていたデータ${change.to}のレベル・EXP・クエスト・学習履歴に戻しました。`
-          : `記録期間がデータ${change.to}に切り替わりました。\nこの端末にはデータ${change.to}の進み具合が残っていなかったので、最初からになります。`
+          : `記録期間がデータ${change.to}に切り替わりました。\nログインすると、アカウントに保存されているデータ${change.to}の進み具合を使います（保存されていなければ最初からになります）。`
     showAlert(message)
   }
 })
