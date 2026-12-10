@@ -846,8 +846,8 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
 
       {/* ===== 上部の HUD（レベル・EXP・ライフ・連続日数） ===== */}
       <header className="fixed top-0 inset-x-0 z-30 px-3 pt-3 pb-6 bg-gradient-to-b from-[#312117]/85 via-[#312117]/40 to-transparent">
-        <div className="max-w-6xl mx-auto flex items-center justify-between gap-3">
-          <div className="game-glass rounded-2xl pl-1.5 pr-3 py-1.5 flex items-center gap-2 min-w-0">
+        <div className="max-w-6xl mx-auto flex items-center justify-between gap-3 md:grid md:grid-cols-[1fr_auto_1fr]">
+          <div className="game-glass rounded-2xl pl-1.5 pr-3 py-1.5 flex items-center gap-2 min-w-0 md:justify-self-start">
             <div className="w-9 h-9 shrink-0 rounded-xl bg-[#fdd69f] flex flex-col items-center justify-center shadow-lg shadow-black/30">
               <span className="text-[7px] font-bold text-[#312117] leading-none">Lv.</span>
               <span className="text-sm font-black text-[#312117] leading-none">{level}</span>
@@ -886,7 +886,7 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
             <button onClick={() => setActiveTab('profile')} className={`px-2 lg:px-3 py-1.5 rounded-full whitespace-nowrap transition ${activeTab === 'profile' ? 'bg-[#fdd69f] text-[#312117]' : 'text-[#fdd69f] hover:bg-[#fdd69f]/10'}`}>プロフィール</button>
           </nav>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0 md:justify-self-end">
             <div className="game-glass flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-bold text-[#fdd69f] whitespace-nowrap">
               <Gem size={14} className="text-[#fdd69f]" aria-label="ライフクリスタル" />
               <span>× {lifeTokens}</span>
