@@ -11,7 +11,7 @@ import { playSe } from '../../lib/sounds';
 import { setDialogsPaused } from '../../lib/dialog';
 import { formatMinutes } from './gameStatsUtils';
 import type { Boss } from './weeklyBoss';
-import { BOSS_STILL, HERO_STAND } from './battleSprites';
+import { BOSS_STILL, HERO_BODY_X, HERO_POSES, POSE } from './battleSprites';
 import './BattleScene.css';
 
 export interface BattleInfo {
@@ -42,6 +42,20 @@ const sparks = (n: number, seed: number, dist: [number, number]) => {
     return { dx: Math.cos(a) * d, dy: Math.sin(a) * d, size: r() < 0.3 ? 6 : 4, delay: r() * 0.08 };
   });
 };
+
+// 冒険者のコマ（1ドット＝var(--z) px）。体のまん中が場面の左から 3% あたりに来るように置く
+const heroBox: React.CSSProperties = {
+  width: `calc(${HERO_POSES.fw}px * var(--z))`,
+  height: `calc(${HERO_POSES.fh}px * var(--z))`,
+  left: `calc(3% - ${HERO_BODY_X - 34}px * var(--z))`
+};
+const poseStyle = (pose: number): React.CSSProperties => ({
+  backgroundImage: `url(${HERO_POSES.src})`,
+  backgroundRepeat: 'no-repeat',
+  backgroundSize: `calc(${HERO_POSES.fw * HERO_POSES.frames}px * var(--z)) 100%`,
+  backgroundPosition: `calc(${-pose * HERO_POSES.fw}px * var(--z)) 0`,
+  imageRendering: 'pixelated'
+});
 
 // 時間割（ミリ秒）
 const T = {
@@ -121,6 +135,9 @@ export const BattleScene: React.FC<{ battle: BattleInfo; onDone: () => void; bac
   const ratio = hp > 0 ? left / hp : 0;
   const barColor = ratio > 0.5 ? 'bg-rose-500' : ratio > 0.2 ? 'bg-orange-500' : 'bg-yellow-400';
   const shaking = phase === 'hit' || phase === 'beam';
+  // 冒険者のポーズ：ため → 踏みこみ（突き）→ 斬る → 構え。ビームを受けるときは守りの構え
+  const heroPose =
+    phase === 'windup' ? POSE.windup : phase === 'dash' ? POSE.lunge : phase === 'hit' ? POSE.slash : phase === 'beam' ? POSE.guard : POSE.ready;
 
   // 画面のいちばん上に出す（アプリの中の重なりの順に左右されないよう、body の直下に置く）
   return createPortal(
@@ -218,21 +235,15 @@ export const BattleScene: React.FC<{ battle: BattleInfo; onDone: () => void; bac
             </div>
           </div>
 
-          {/* 冒険者（左）。残像は同じ動きを少し遅れて追いかける */}
+          {/* 冒険者（左）。場面に合わせてポーズのコマを切りかえる。残像は同じ動きを少し遅れて追いかける */}
           {[3, 2, 1].map((n) => (
-            <img
-              key={n}
-              src={HERO_STAND.src}
-              alt=""
-              draggable={false}
-              aria-hidden
-              className={`bt-hero bt-ghost bt-ghost-${n} bt-hero--${phase}`}
-              style={{ width: `calc(${HERO_STAND.w}px * var(--z))` }}
-            />
+            <div key={n} className={`bt-hero bt-ghost bt-ghost-${n} bt-hero--${phase}`} style={heroBox} aria-hidden>
+              <div className="w-full h-full" style={poseStyle(heroPose)} />
+            </div>
           ))}
-          <div className={`bt-hero bt-hero--${phase}`} style={{ width: `calc(${HERO_STAND.w}px * var(--z))` }} aria-hidden>
+          <div className={`bt-hero bt-hero--${phase}`} style={heroBox} aria-hidden>
             <span className="bt-ground" />
-            <img src={HERO_STAND.src} alt="" draggable={false} className="bt-hero-img w-full" />
+            <div className="bt-hero-img w-full h-full" style={poseStyle(heroPose)} />
           </div>
 
           {/* ダメージの数字 */}

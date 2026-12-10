@@ -31,14 +31,14 @@
   position: absolute;
   left: 3%;
   bottom: 12px;
-  transform-origin: 50% 100%;
+  transform-origin: 36% 100%; /* 体のまん中（コマの左から約36%）を軸にする */
   image-rendering: pixelated;
   transition: transform 0.38s ease-out, opacity 0.2s;
 }
 .bt-hero img,
 img.bt-hero { image-rendering: pixelated; display: block; }
 /* 息づかい */
-.bt-hero-img { transform-origin: 50% 100%; animation: bt-breathe 1.6s ease-in-out infinite; }
+.bt-hero-img { transform-origin: 36% 100%; animation: bt-breathe 1.6s ease-in-out infinite; }
 @keyframes bt-breathe {
   0%, 100% { transform: scaleY(1); }
   50% { transform: scaleY(1.025); }
@@ -51,8 +51,8 @@ img.bt-hero { image-rendering: pixelated; display: block; }
 /* ため：少し後ろに沈む */
 .bt-hero--windup { transform: translateX(-10px) rotate(-6deg) scale(1.03, 0.95); transition: transform 0.2s ease-out; }
 /* 踏みこむ：一気に敵の前へ */
-.bt-hero--dash { transform: translateX(32cqw) rotate(5deg); transition: transform 0.15s cubic-bezier(0.6, 0, 1, 1); }
-.bt-hero--hit { transform: translateX(32cqw) rotate(2deg); transition: transform 0.06s; }
+.bt-hero--dash { transform: translateX(28cqw) rotate(3deg); transition: transform 0.15s cubic-bezier(0.6, 0, 1, 1); }
+.bt-hero--hit { transform: translateX(28cqw) rotate(1deg); transition: transform 0.06s; }
 /* ビームを受けてたえる：光って、のけぞる */
 .bt-hero--beam { animation: bt-hero-endure 0.8s linear; }
 @keyframes bt-hero-endure {
@@ -86,7 +86,7 @@ img.bt-hero { image-rendering: pixelated; display: block; }
   border-radius: 9999px;
   background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.45), transparent 70%);
 }
-.bt-hero .bt-ground { left: 18%; right: 38%; }
+.bt-hero .bt-ground { left: 26%; right: 54%; }
 .bt-boss-img { transform-origin: 60% 100%; animation: bt-boss-breathe 2.4s ease-in-out infinite; }
 @keyframes bt-boss-breathe {
   0%, 100% { transform: scale(1, 1); }
