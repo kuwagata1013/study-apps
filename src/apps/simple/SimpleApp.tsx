@@ -67,7 +67,7 @@ const SIMPLE_BGM: { id: SimpleBgm; name: string; desc: string; icon: React.React
 // 画面に出す名前と説明（管理者が差し替えた曲なら、その名前）
 const simpleBgmName = (id: SimpleBgm) => soundName(`bgm_${id}`);
 const simpleBgmDesc = (id: SimpleBgm) =>
-  getOverride(`bgm_${id}`) && !getOverride(`bgm_${id}`)?.off ? '管理者が用意した曲' : (SIMPLE_BGM.find((t) => t.id === id)?.desc ?? '');
+  (getOverride(`bgm_${id}`)?.chunks ?? 0) > 0 ? '管理者が用意した曲' : (SIMPLE_BGM.find((t) => t.id === id)?.desc ?? '');
 
 // 記録が属する学習日（午前4時で日付が変わる）。保存した時刻（ID）から求める。
 // 以前の記録の dateKey は世界標準時の日付だったので、時刻がわかるときはそちらを使う
@@ -112,6 +112,7 @@ export const SimpleApp: React.FC<SimpleAppProps> = ({
     { rain: 'rain', waves: 'waves', cafe: 'cafe' }
   );
   useSoundOverrides(); // 管理者が差し替えた BGM の名前を出すため
+  const bgmNow = visibleBgm.length > 0 ? simpleBgmName(bgmType) : 'なし';
 
   // 行動データ：表示中のタブと BGM の再生状態
   useScreenTracking(activeTab);
@@ -631,11 +632,12 @@ export const SimpleApp: React.FC<SimpleAppProps> = ({
                   style={isPlayingBgm ? ({ ['--eq-color' as string]: '#ffffff' } as React.CSSProperties) : undefined}
                 >
                   {isPlayingBgm && <Equalizer playing className="scale-75" />}
-                  {isPlayingBgm ? `再生中：${simpleBgmName(bgmType)}` : '停止中'}
+                  {isPlayingBgm ? `再生中：${bgmNow}` : '停止中'}
                 </span>
               </div>
 
               {/* 曲を押すと再生。再生中の曲をもう一度押すと停止 */}
+              {visibleBgm.length === 0 && <p className="text-xs text-gray-500 text-center py-4">今は流せる BGM がありません</p>}
               <div className="space-y-2">
                 {SIMPLE_BGM.filter((t) => visibleBgm.includes(t.id)).map((t) => {
                   const selected = bgmType === t.id;
@@ -695,12 +697,13 @@ export const SimpleApp: React.FC<SimpleAppProps> = ({
 
               <button
                 onClick={toggleBgm}
-                className={`w-full py-3 rounded-2xl font-bold text-sm transition flex items-center justify-center gap-2 ${
+                disabled={visibleBgm.length === 0}
+                className={`w-full py-3 rounded-2xl disabled:opacity-40 font-bold text-sm transition flex items-center justify-center gap-2 ${
                   isPlayingBgm ? 'bg-gray-100 hover:bg-gray-200 text-gray-800 border border-gray-200' : 'bg-gray-900 hover:bg-gray-800 text-white shadow-sm'
                 }`}
               >
                 {isPlayingBgm ? <Pause size={16} /> : <Play size={16} />}
-                {isPlayingBgm ? 'BGMを停止' : `${simpleBgmName(bgmType)}を再生`}
+                {isPlayingBgm ? 'BGMを停止' : `${bgmNow}を再生`}
               </button>
 
               <SeSettings theme="light" />

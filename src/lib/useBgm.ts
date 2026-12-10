@@ -15,13 +15,13 @@ export const useBgm = <T extends string>(initial: T, sources: Record<T, BgmId>) 
   const variantOf = (id: T) => soundVariant(`bgm_${sources[id]}`);
   // 管理者が一覧から削除した曲は出さない
   const visibleTracks = (Object.keys(sources) as T[]).filter((id) => !getOverride(`bgm_${sources[id]}`)?.off);
-  const hidden = visibleTracks.length > 0 && !visibleTracks.includes(track);
+  const hidden = !visibleTracks.includes(track);
   useEffect(() => {
     if (!hidden) return;
-    // 選んでいた曲が削除されたら、残っている最初の曲にする（流していたら止める）
+    // 選んでいた曲が削除されたら止めて、残っている最初の曲にする（1曲もなければ選ばないまま）
     stopBgm();
     setIsPlaying(false);
-    setTrack(visibleTracks[0]);
+    if (visibleTracks.length > 0) setTrack(visibleTracks[0]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hidden]);
   useBgmTracking(isPlaying, track, variantOf(track));
@@ -40,6 +40,7 @@ export const useBgm = <T extends string>(initial: T, sources: Record<T, BgmId>) 
   };
 
   const toggle = () => {
+    if (!isPlaying && hidden) return; // 流せる曲がない
     if (isPlaying) {
       stopBgm();
       setIsPlaying(false);

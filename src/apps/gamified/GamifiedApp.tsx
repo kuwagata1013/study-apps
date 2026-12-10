@@ -281,6 +281,8 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
     'cyber',
     { cyber: 'cyber', lofi: 'lofi', rain: 'deep_rain' }
   );
+  // 再生する曲の名前（曲が1つもなければ「なし」）
+  const bgmNow = visibleBgm.length > 0 ? bgmName(bgmType) : 'なし';
 
   // 行動データ：表示中のタブと BGM の再生状態
   useScreenTracking(activeTab);
@@ -1033,15 +1035,16 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
               </button>
               <button
                 onClick={toggleBgm}
-                className={`w-14 h-14 shrink-0 rounded-2xl transition flex flex-col items-center justify-center gap-1 ${
+                disabled={visibleBgm.length === 0}
+                className={`w-14 h-14 shrink-0 rounded-2xl transition disabled:opacity-40 flex flex-col items-center justify-center gap-1 ${
                   isPlayingBgm ? 'bg-[#fdd69f]/20 border-2 border-[#fdd69f]/70 text-[#fdd69f]' : 'game-glass text-[#fdd69f] hover:bg-[#fdd69f]/10'
                 }`}
-                title={isPlayingBgm ? `BGMを停止（${bgmName(bgmType)}）` : `BGMを再生（${bgmName(bgmType)}）`}
+                title={isPlayingBgm ? `BGMを停止（${bgmNow}）` : `BGMを再生（${bgmNow}）`}
                 aria-label={isPlayingBgm ? 'BGMを停止' : 'BGMを再生'}
                 aria-pressed={isPlayingBgm}
               >
                 {isPlayingBgm ? <Equalizer playing /> : <Music size={18} />}
-                <span className="text-[8px] font-bold leading-none text-white/85">{isPlayingBgm ? bgmName(bgmType) : 'BGM'}</span>
+                <span className="text-[8px] font-bold leading-none text-white/85">{isPlayingBgm ? bgmNow : 'BGM'}</span>
               </button>
               <button
                 onClick={() => {
@@ -1152,6 +1155,7 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
                     </div>
 
                     {/* 曲の一覧 */}
+                    {visibleBgm.length === 0 && <p className="text-xs text-white/60 text-center py-4">今は流せる BGM がありません</p>}
                     <div className="space-y-2">
                       {BGM_TRACKS.filter((t) => visibleBgm.includes(t.id)).map((t) => {
                         const selected = bgmType === t.id;
@@ -1197,7 +1201,8 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
                       <div className="flex items-center gap-3">
                         <button
                           onClick={toggleBgm}
-                          className={`w-12 h-12 shrink-0 rounded-full flex items-center justify-center transition shadow-lg ${
+                          disabled={visibleBgm.length === 0}
+                          className={`w-12 h-12 shrink-0 rounded-full disabled:opacity-40 flex items-center justify-center transition shadow-lg ${
                             isPlayingBgm ? 'bg-[#4a3424] text-[#fdd69f] border border-[#fdd69f]/60' : 'bg-[#fdd69f] text-[#312117] hover:bg-[#ffe3b8]'
                           }`}
                           aria-label={isPlayingBgm ? 'BGMを停止' : 'BGMを再生'}
@@ -1206,7 +1211,7 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
                         </button>
                         <div className="min-w-0">
                           <p className="text-[10px] text-white/55">{isPlayingBgm ? '再生中' : '停止中'}</p>
-                          <p className="text-sm font-black text-white truncate">{bgmName(bgmType)}</p>
+                          <p className="text-sm font-black text-white truncate">{bgmNow}</p>
                         </div>
                       </div>
                       <label className="flex items-center gap-2.5">

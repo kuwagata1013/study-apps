@@ -87,12 +87,17 @@ export const useSoundOverrides = () => useSyncExternalStore(subscribe, () => ove
 export const getOverride = (slot: string): SoundOverride | undefined => overrides[slot];
 
 // 画面に出す名前（差し替えて名前を付けていればその名前）
-export const soundName = (slot: string) => overrides[slot]?.name || slotInfo(slot)?.name || slot;
+export const soundName = (slot: string) => {
+  const o = overrides[slot];
+  if (o?.name) return o.name;
+  if (o && o.chunks > 0 && o.fileName) return o.fileName.replace(/\.[^.]+$/, '');
+  return slotInfo(slot)?.name || slot;
+};
 
 // 研究データに残す「どの版か」。初期の音なら undefined
 export const soundVariant = (slot: string) => {
   const o = overrides[slot];
-  if (!o) return undefined;
+  if (!o || (!o.off && o.chunks === 0)) return undefined;
   if (o.off) return '音なし';
   const d = new Date(o.version);
   return `${o.fileName}（${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')} 差し替え）`.slice(0, 100);
@@ -101,7 +106,7 @@ export const soundVariant = (slot: string) => {
 // 差し替えた音の URL。まだ読み込み中なら終わるまで待つ。差し替えていなければ null
 export const waitForSoundUrl = (slot: string): Promise<string | null> => {
   const o = overrides[slot];
-  if (!o || o.off) return Promise.resolve(null);
+  if (!o || o.off || o.chunks === 0) return Promise.resolve(null);
   if (o.url) return Promise.resolve(o.url);
   return new Promise((resolve) => {
     waiting.set(slot, [...(waiting.get(slot) ?? []), resolve]);
@@ -235,7 +240,7 @@ export const loadSounds = () => {
 };
 
 // ===== 管理画面から差し替える =====
-const history = (slot: string, action: 'replace' | 'reset' | 'off' | 'on' | 'rename', fileName = '', name = '') =>
+const history = (slot: string, action: 'replace' | 'reset' | 'off' | 'on' | 'rename' | 'delete', fileName = '', name = '') =>
   addDoc(collection(db, 'soundHistory'), { slot, action, fileName, name, at: serverTimestamp() }).catch((e) =>
     console.warn('音の変更履歴を残せませんでした:', e)
   );
@@ -326,12 +331,45 @@ export const setSoundOff = async (slot: string, off: boolean) => {
   await loadSounds();
 };
 
-// 名前だけ変える（BGM の画面に出る名前）
+// 名前だけ変える（BGM の画面に出る名前）。初期の曲にも付けられる。空にすると初期の名前（差し替えた曲はファイル名）
 export const renameSound = async (slot: string, name: string) => {
+  const clean = name.trim().slice(0, 40);
   const old = (await getDoc(doc(db, 'sounds', slot))).data();
-  if (!old || !isMeta(old)) throw new Error('名前は、ファイルを差し替えた音だけ変えられます');
-  await setDoc(doc(db, 'sounds', slot), { ...old, name: name.trim().slice(0, 40), updatedAt: serverTimestamp() });
-  await history(slot, 'rename', String(old.fileName), name.trim().slice(0, 40));
+  if (old && isMeta(old)) {
+    if (!clean && old.chunks === 0 && !old.off) await deleteDoc(doc(db, 'sounds', slot));
+    else await setDoc(doc(db, 'sounds', slot), { ...old, name: clean, updatedAt: serverTimestamp() });
+  } else if (clean) {
+    await setDoc(doc(db, 'sounds', slot), {
+      name: clean,
+      fileName: '',
+      mime: '',
+      size: 0,
+      chunks: 0,
+      version: Date.now(),
+      off: false,
+      updatedAt: serverTimestamp()
+    });
+  }
+  await history(slot, 'rename', old && typeof old.fileName === 'string' ? old.fileName : '', clean);
+  await loadSounds();
+};
+
+// 完全に削除する（入れたファイルも消して、アプリの一覧から外す）。「差し替える」で曲を入れ直すか、「初期の曲に戻す」で戻せる
+export const deleteSound = async (slot: string) => {
+  const old = await getDoc(doc(db, 'sounds', slot));
+  await setDoc(doc(db, 'sounds', slot), {
+    name: '',
+    fileName: '',
+    mime: '',
+    size: 0,
+    chunks: 0,
+    version: Date.now(),
+    off: true,
+    updatedAt: serverTimestamp()
+  });
+  await removeChunks(slot, old.data());
+  const o = old.data();
+  await history(slot, 'delete', o && typeof o.fileName === 'string' ? o.fileName : '', o && typeof o.name === 'string' ? o.name : '');
   await loadSounds();
 };
 

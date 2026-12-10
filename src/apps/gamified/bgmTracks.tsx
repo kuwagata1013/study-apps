@@ -18,4 +18,4 @@ export const BGM_SLOT: Record<BgmTrack, string> = { cyber: 'bgm_cyber', lofi: 'b
 export const bgmName = (id: BgmTrack) => soundName(BGM_SLOT[id]);
 // 説明（差し替えた曲には初期の説明を出さない）
 export const bgmDesc = (id: BgmTrack) =>
-  getOverride(BGM_SLOT[id]) && !getOverride(BGM_SLOT[id])?.off ? '管理者が用意した曲' : (BGM_TRACKS.find((t) => t.id === id)?.desc ?? '');
+  (getOverride(BGM_SLOT[id])?.chunks ?? 0) > 0 ? '管理者が用意した曲' : (BGM_TRACKS.find((t) => t.id === id)?.desc ?? '');

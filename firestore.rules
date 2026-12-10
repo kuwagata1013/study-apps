@@ -403,7 +403,7 @@ service cloud.firestore {
       allow create: if isAdmin()
         && request.resource.data.keys().hasOnly(['slot', 'action', 'fileName', 'name', 'at'])
         && request.resource.data.slot is string && request.resource.data.slot.size() <= 40
-        && request.resource.data.action in ['replace', 'reset', 'off', 'on', 'rename']
+        && request.resource.data.action in ['replace', 'reset', 'off', 'on', 'rename', 'delete']
         && request.resource.data.fileName is string && request.resource.data.fileName.size() <= 80
         && request.resource.data.name is string && request.resource.data.name.size() <= 40
         && request.resource.data.at == request.time;

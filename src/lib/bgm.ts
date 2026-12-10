@@ -93,7 +93,7 @@ export const playBgm = async (id: BgmId): Promise<boolean> => {
   // 管理者が差し替えた曲があればそれを流す（読み込み中なら、先に無音で再生を始めて許可をもらい、届いたら切り替える）
   const slot = `bgm_${id}`;
   const override = getOverride(slot);
-  const replaced = !!override && !override.off;
+  const replaced = !!override && !override.off && override.chunks > 0;
   const key = replaced ? `${id}:${override.version}` : id;
   try {
     if (a.dataset.track !== key) {

@@ -1,11 +1,12 @@
 // 管理画面「設定」：BGM と効果音の差し替え（試聴・ファイルの差し替え・名前・鳴らさない・初期に戻す）と変更履歴
 import React, { useEffect, useState } from 'react';
-import { History, Loader2, Music, Pause, Play, RotateCcw, Upload, Volume2, VolumeX, Pencil, Trash2, Undo2 } from 'lucide-react';
+import { History, Loader2, Music, Pause, Play, RotateCcw, Upload, Volume2, VolumeX, Pencil, Trash2 } from 'lucide-react';
 import { BGM_SOURCES, type BgmId } from '../../lib/bgm';
 import { testAlarm } from '../../lib/timerAlarm';
 import {
   BGM_SLOTS,
   MAX_SOUND_BYTES,
+  deleteSound,
   SE_SLOTS,
   loadSoundHistory,
   playSe,
@@ -28,7 +29,8 @@ const ACTION_LABEL: Record<string, string> = {
   reset: '初期の音に戻す',
   off: '鳴らさない',
   on: '鳴らす',
-  rename: '名前を変更'
+  rename: '名前を変更',
+  delete: '完全に削除'
 };
 const fmt = (d: Date) => `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 const sizeText = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)}MB` : `${Math.max(1, Math.round(n / 1024))}KB`);
@@ -93,7 +95,9 @@ export const SoundSettingsPanel: React.FC = () => {
       if (v === null) return;
       name = v.trim() || file.name.replace(/\.[^.]+$/, '');
     }
-    if (!(await showConfirm(`「${info.name}」を「${file.name}」（${sizeText(file.size)}）に差し替えます。\n参加者には、次にアプリを開いたときから反映されます。`))) return;
+    const emptySlot = info.kind === 'bgm' && !!overrides[slot]?.off;
+    const what = emptySlot ? `空き枠（${MODE_LABEL[info.mode]}）に「${file.name}」（${sizeText(file.size)}）を入れます。` : `「${soundName(slot)}」を「${file.name}」（${sizeText(file.size)}）に差し替えます。`;
+    if (!(await showConfirm(`${what}\n参加者には、次にアプリを開いたときから反映されます。`))) return;
     playing?.audio.pause();
     setPlaying(null);
     await run(slot, () => uploadSound(slot, file, name), '差し替えました');
@@ -104,16 +108,15 @@ export const SoundSettingsPanel: React.FC = () => {
     const replaced = !!o && o.chunks > 0;
     const off = !!o?.off;
     const isBusy = busy === s.id;
-    // BGM は各モード1曲は残す（全部消すと BGM を流せなくなる）
-    const lastBgm =
-      s.kind === 'bgm' && !off && BGM_SLOTS.filter((b) => b.mode === s.mode && !overrides[b.id]?.off).length <= 1;
+    const deleted = s.kind === 'bgm' && off; // BGM を完全に削除した枠（アプリに出ない）
+    const renamed = s.kind === 'bgm' && !!o && !off && !!o.name;
     const btn = 'flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition disabled:opacity-40';
     return (
       <li key={s.id} className="p-3 bg-neutral-900 rounded-2xl border border-neutral-800 space-y-2">
         <div className="flex items-start gap-3">
           <button
             onClick={() => preview(s)}
-            disabled={isBusy}
+            disabled={isBusy || deleted}
             className="p-2 bg-sky-600/20 text-sky-400 rounded-xl shrink-0 disabled:opacity-40"
             aria-label={`${s.name}を試聴`}
           >
@@ -121,19 +124,23 @@ export const SoundSettingsPanel: React.FC = () => {
           </button>
           <div className="flex-1 min-w-0">
             <p className="text-xs font-bold text-white flex items-center gap-2 flex-wrap">
-              {s.kind === 'bgm' ? soundName(s.id) : s.name}
+              {deleted ? <span className="text-neutral-500">（空き枠）</span> : s.kind === 'bgm' ? soundName(s.id) : s.name}
               <span className="px-1.5 py-0.5 rounded bg-neutral-800 text-[9px] text-neutral-400">{MODE_LABEL[s.mode]}</span>
               {off && (
                 <span className="px-1.5 py-0.5 rounded bg-rose-900/60 text-[9px] text-rose-200">
-                  {s.kind === 'bgm' ? '削除中（アプリに出ない）' : '鳴らさない'}
+                  {s.kind === 'bgm' ? '削除済み（アプリに出ない）' : '鳴らさない'}
                 </span>
               )}
             </p>
             {s.when && <p className="text-[10px] text-neutral-500">{s.when}</p>}
             <p className={`text-[10px] mt-0.5 ${replaced ? 'text-amber-300' : 'text-neutral-500'}`}>
-              {replaced
-                ? `差し替え中：${o.fileName}（${sizeText(o.size)}・${fmt(new Date(o.version))}）${s.kind === 'bgm' ? ` ／ 初期の名前「${s.name}」` : ''}`
-                : '初期の音'}
+              {deleted
+                ? '「曲を入れる」で新しい曲を入れられます'
+                : replaced
+                  ? `${s.kind === 'bgm' ? '入れた曲' : '差し替え中'}：${o.fileName}（${sizeText(o.size)}・${fmt(new Date(o.version))}）`
+                  : s.kind === 'bgm'
+                    ? `初期の曲「${s.name}」${renamed ? '（名前だけ変更）' : ''}`
+                    : '初期の音'}
             </p>
           </div>
           {isBusy && <Loader2 size={16} className="animate-spin text-sky-400 shrink-0" />}
@@ -142,35 +149,38 @@ export const SoundSettingsPanel: React.FC = () => {
           <label
             className={`${btn} bg-sky-600/20 border-sky-700 text-sky-300 hover:bg-sky-600/30 ${busy ? 'opacity-40 pointer-events-none' : 'cursor-pointer'}`}
           >
-            <Upload size={12} /> 差し替える
+            <Upload size={12} /> {deleted ? '曲を入れる' : '差し替える'}
             <input type="file" accept="audio/*" className="hidden" data-slot={s.id} disabled={!!busy} onChange={(e) => void onFile(s.id, e.currentTarget)} />
           </label>
-          {s.kind === 'bgm' && replaced && (
+          {s.kind === 'bgm' && !deleted && (
             <button
               className={`${btn} bg-neutral-800 border-neutral-700 text-neutral-200`}
               disabled={!!busy}
               onClick={async () => {
-                const v = await showPrompt('アプリの BGM 一覧に出す曲名', o.name || o.fileName);
-                if (v !== null) await run(s.id, () => renameSound(s.id, v || o.fileName));
+                const v = await showPrompt(
+                  'アプリの BGM 一覧に出す曲名（空にすると、初期の曲は初期の名前、入れた曲はファイル名に戻ります）',
+                  soundName(s.id)
+                );
+                if (v === null) return;
+                const name = v.trim() === (replaced ? o.fileName : s.name) ? '' : v;
+                await run(s.id, () => renameSound(s.id, replaced && !name.trim() ? o.fileName : name));
               }}
             >
-              <Pencil size={12} /> 名前
+              <Pencil size={12} /> 名前を変える
             </button>
           )}
-          {s.kind === 'bgm' && (
+          {s.kind === 'bgm' && !deleted && (
             <button
-              className={`${btn} ${off ? 'bg-neutral-800 border-neutral-700 text-neutral-200' : 'bg-rose-950/60 border-rose-900 text-rose-200'}`}
-              disabled={!!busy || lastBgm}
-              title={lastBgm ? '各モードに1曲は残す必要があります' : undefined}
+              className={`${btn} bg-rose-950/60 border-rose-900 text-rose-200`}
+              disabled={!!busy}
               onClick={async () => {
-                if (off) return run(s.id, () => setSoundOff(s.id, false));
                 const ok = await showConfirm(
-                  `「${soundName(s.id)}」を${MODE_LABEL[s.mode]}の BGM 一覧から削除しますか？\n参加者には次にアプリを開いたときから出なくなります（流していた人は別の曲に切り替わります）。\nあとで「一覧に戻す」で戻せます。`
+                  `「${soundName(s.id)}」を完全に削除しますか？\n${replaced ? '入れたファイルも消え、元に戻せません。' : ''}${MODE_LABEL[s.mode]}の BGM 一覧から消え、参加者には次にアプリを開いたときから出なくなります（流していた人は止まります）。\n空いた枠には「曲を入れる」で新しい曲を入れられます。`
                 );
-                if (ok) await run(s.id, () => setSoundOff(s.id, true));
+                if (ok) await run(s.id, () => deleteSound(s.id));
               }}
             >
-              {off ? <Undo2 size={12} /> : <Trash2 size={12} />} {off ? '一覧に戻す' : '削除'}
+              <Trash2 size={12} /> 完全に削除
             </button>
           )}
           {s.kind === 'se' && (
@@ -187,10 +197,11 @@ export const SoundSettingsPanel: React.FC = () => {
               className={`${btn} bg-neutral-800 border-neutral-700 text-neutral-200`}
               disabled={!!busy}
               onClick={async () => {
-                if (await showConfirm(`「${s.name}」を初期の音に戻しますか？`)) await run(s.id, () => resetSound(s.id));
+                if (await showConfirm(`「${s.name}」を初期の${s.kind === 'bgm' ? '曲' : '音'}に戻しますか？${replaced ? '\n入れたファイルは消えます。' : ''}`))
+                  await run(s.id, () => resetSound(s.id));
               }}
             >
-              <RotateCcw size={12} /> 初期の音に戻す
+              <RotateCcw size={12} /> 初期の{s.kind === 'bgm' ? '曲' : '音'}に戻す
             </button>
           )}
         </div>
@@ -215,7 +226,10 @@ export const SoundSettingsPanel: React.FC = () => {
 
       <section className="space-y-2">
         <h3 className="text-xs font-bold text-white">BGM（各モード3曲まで）</h3>
-        <p className="text-[10px] text-neutral-500">「削除」でアプリの一覧から外せます（各モード1曲は残します）。シンプル版とゲーム版で曲の数をそろえると、研究の条件がそろいます。</p>
+        <p className="text-[10px] text-neutral-500">
+          「完全に削除」で曲を消して枠を空けられます（全部消すと、その版では BGM を流せなくなります）。空いた枠には「曲を入れる」で自分の曲を入れられます。
+          「名前を変える」はどの曲にも使えます。シンプル版とゲーム版で曲の数をそろえると、研究の条件がそろいます。
+        </p>
         <ul className="grid lg:grid-cols-2 gap-2">{BGM_SLOTS.map(row)}</ul>
       </section>
 
