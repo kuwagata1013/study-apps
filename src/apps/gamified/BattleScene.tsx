@@ -148,7 +148,7 @@ export const BattleScene: React.FC<{ battle: BattleInfo; onDone: () => void; bac
         </div>
 
         {/* 戦う場面。--z は冒険者のドット1つの大きさ、--b はボスのドット1つの大きさ */}
-        <div className={`bt-stage relative h-[210px] sm:h-[260px] rounded-xl overflow-hidden border border-[#fdd69f]/25 [--z:1.6] [--b:2.1] sm:[--z:2] sm:[--b:2.6] ${shaking ? 'bt-shake' : ''}`}>
+        <div className={`bt-stage relative h-[210px] sm:h-[260px] rounded-xl overflow-hidden border border-[#fdd69f]/25 [--z:1.15] [--b:1.5] sm:[--z:1.45] sm:[--b:1.9] ${shaking ? 'bt-shake' : ''}`}>
           {/* 背景：ゲーム画面の森を半分の大きさで映す（景色は止めておく） */}
           {background && (
             <div className="absolute left-0 bottom-0 w-[200%] h-[200%] origin-bottom-left scale-50 pointer-events-none" aria-hidden>

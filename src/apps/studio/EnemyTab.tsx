@@ -2,7 +2,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ActorView } from '../gamified/cards/ActorView';
 import { cardDef, simulate, type Act, type EnemyDef, type Move, type SimResult } from '../gamified/cards/engine';
-import { LibraryScene } from '../gamified/cards/LibraryScene';
+import { FieldScene } from '../gamified/cards/FieldScene';
 import { characterOf, type GameData } from '../gamified/cards/gameData';
 import { showAlert, showConfirm } from '../../lib/dialog';
 import { newId } from './store';
@@ -147,7 +147,7 @@ export const EnemyTab: React.FC<{ game: GameData; change: (g: GameData) => void;
         <Balance game={game} />
         <div className={`${cls.panel} grid gap-4 md:grid-cols-[240px_1fr]`}>
           <div className="cb-stage gs-stage aspect-[6/5] self-start" style={{ '--floor': '11cqw' } as React.CSSProperties}>
-            <LibraryScene floor={e.tier - 1} />
+            <FieldScene floor={e.tier - 1} />
             <ActorView key={`${e.id}${e.character}`} character={characterOf(game, e.character)} side="right" at={55} hue={e.hue} scale={e.scale} />
           </div>
           <div className="grid grid-cols-2 gap-3">

@@ -5,6 +5,9 @@
   inset: 0;
   pointer-events: none;
   image-rendering: pixelated;
+  /* 道の上の高さを変えずに、テントやキャラをまとめて小さくする（歩くキャラと同じ背の高さにそろえる） */
+  scale: 0.78;
+  transform-origin: 50% calc(100% - 40px);
   animation: camp-fade-in 0.6s ease-out;
 }
 
@@ -88,15 +91,16 @@
 }
 
 .camp-seat {
-  bottom: 26px;
+  bottom: 28px;
   margin-left: 6px;
   z-index: 5;
 }
 
 /* 座っているキャラクター（src/assets/character/sit.png、117 × 211 px を 0.75 倍で表示）。
-   反転してたき火のほうを向き、丸太に腰かける。脚は丸太の手前に出す */
+   反転してたき火のほうを向き、丸太に腰かける。脚は丸太の手前に出す。
+   絵の中のおしりは足の裏から 38px 上なので、丸太の上面（28 + 32px）に少し沈む高さにする */
 .camp-character {
-  bottom: 30px;
+  bottom: 20px;
   margin-left: 16px;
   width: 88px;
   height: 158px;

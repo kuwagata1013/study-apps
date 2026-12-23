@@ -27,11 +27,16 @@ export type ResearchEventType =
   | 'timer_pause' // 一時停止（seconds = その時点の計測秒数）
   | 'timer_reset' // リセット（seconds = 破棄した計測秒数）
   | 'timer_finish' // カウントダウン終了
+  | 'timer_check' // 「まだ勉強していますか？」を出した（seconds = その時点の計測秒数）
+  | 'timer_autostop' // 返事がないので止めた（seconds = 確認を出した時点の計測秒数）
+  | 'timer_trim' // 止め忘れの分を本人が引いた（seconds = 引いた秒数）
+  | 'guide' // 使い方の案内（variant = finished 最後まで見た／skipped 途中でやめた、count = 見た数）
   | 'crystal_gain' // ライフクリスタル獲得（label = streak_7 など／chest、count = 個数）
   | 'crystal_use' // ライフクリスタルで連続記録を守った（count = 使った個数）
   | 'focus_bonus' // 25分止めずに続けた集中ボーナス（seconds = 連続した秒数）
   | 'achievement_unlock' // 実績を手に入れた（label = 実績のID。variant = initial はこの機能が入って初めて開いたときにまとめて取った分）
   | 'boss_defeat' // 週のボスを倒した（label = 週の月曜 ボス名、count = ボスの体力（分））
+  | 'card_battle' // カードバトルが終わった（label = won／lost／timeup、count = もらった EXP、seconds = 遊んだ秒数）
   | 'boss_claim'; // 週のボスの報酬を受け取った（label = 週の月曜 ボス名、count = EXP）
 
 export interface ResearchEventInput {

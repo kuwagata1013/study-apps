@@ -2,7 +2,6 @@
 // - 毎週（月曜の午前4時〜次の月曜の午前4時）1体のボスが出る。その週の勉強時間（分）がそのままダメージになる
 // - ボスはその週の全員で同じ（週の番号で決まる）。体力は人ごとで、前の2週の勉強時間から決まる（がんばった分だけ少し強くなる）
 // - 倒したら報酬の EXP を1回だけ受け取れる。受け取った週を覚えておく（gamified_boss_wins。サーバーにも同期される）
-// - グループの「みんなで討伐」は、メンバーの今週の勉強時間の合計で、人数分の体力のボスに挑む（表示だけで報酬はない）
 import { dayKey, logDay, weekStartOf, type StatsLog } from './gameStatsUtils';
 
 export interface Boss {
@@ -28,8 +27,6 @@ export const BOSS_REWARD_EXP = 500;
 export const BOSS_HP_MIN = 300;
 export const BOSS_HP_MAX = 3000;
 const BOSS_HP_DEFAULT = BOSS_HP_MIN; // 前の2週に記録がないとき
-// みんなで討伐：1人あたりの体力（分）
-export const RAID_HP_PER_MEMBER = 600;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const addDays = (d: Date, n: number) => {

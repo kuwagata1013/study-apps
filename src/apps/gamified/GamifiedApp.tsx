@@ -38,6 +38,8 @@ import AchievementsPanel from './AchievementsPanel';
 import BossPanel from './BossPanel';
 import BattleScene, { type BattleInfo } from './BattleScene';
 import { CardBattle } from './cards/CardBattle';
+import { expFor, LIMIT_MS, loadPlays, loadRun, savePlays, studyMinutesLeft } from './cards/playLimit';
+import type { Run } from './cards/engine';
 import { GAME } from './cards/gameData';
 import { preloadBattleSprites } from './battleSprites';
 import { achievementStats, ACHIEVEMENTS, loadSeenAchievements, saveSeenAchievements, unlockedIds } from './achievements';
@@ -75,6 +77,11 @@ import ContactForm from '../../components/ContactForm';
 import AlarmSettings from '../../components/AlarmSettings';
 import { startTicker } from '../../lib/ticker';
 import { fireAlarm, prepareAlarm, useKeepAwake } from '../../lib/timerAlarm';
+import { restoreTimer, saveTimer } from '../../lib/timerStore';
+import { useTimerGuard } from '../../lib/useTimerGuard';
+import { useTimerTitle } from '../../lib/useTimerTitle';
+import { minutesText, RunningBar, TimerGuardDialogs, TrimTimeDialog } from '../../components/TimerGuardDialogs';
+import { HelpButton, useGuide } from '../../components/Guide';
 
 // 歩行アニメーション：1枚の画像（src/assets/character/walk_sheet.png、624 × 864 px、4列 × 3段）に
 // 並んだ12コマで1周（左右1歩ずつ）。表示するコマの部分だけを映す
@@ -90,43 +97,6 @@ const WALK_FRAMES: [number, number][] = [
 const WALK_FRAME_COUNT = WALK_FRAMES.length;
 const WALK_FRAME_MS = 140; // 1コマの表示時間（ミリ秒）
 
-// 計測中のタイマーを端末に残しておく。iPhone などは画面を消している間やほかのアプリを使っている間に
-// ページを読み直すことがあり、そのままだと計測中の時間が消えて記録できなくなるため。
-// （端末ごとの一時的な状態なので、gamified_ で始まる名前にせず、アカウントの同期には乗せない）
-const TIMER_KEY = 'timer_running_gamified';
-interface SavedTimer {
-  uid: string | null;
-  seconds: number;
-  active: boolean;
-  at: number; // 保存した時刻（計測中なら、ここからの経過も足す）
-  mode: 'countup' | 'countdown';
-  target: number;
-  subject: string;
-  runSeconds: number;
-  bestRun: number;
-  sessionStart: number | null;
-}
-const restoreTimer = (uid: string | null): (SavedTimer & { finished: boolean }) | null => {
-  try {
-    const t = JSON.parse(localStorage.getItem(TIMER_KEY) ?? 'null') as SavedTimer | null;
-    if (!t || t.uid !== uid || !(t.seconds >= 0)) return null;
-    let { seconds, runSeconds, active } = t;
-    let finished = false;
-    if (active) {
-      const limit = t.mode === 'countdown' ? t.target * 60 : Infinity;
-      const step = Math.min(Math.max(0, Math.floor((Date.now() - t.at) / 1000)), Math.max(0, limit - seconds));
-      seconds += step;
-      runSeconds += step;
-      if (seconds >= limit) {
-        active = false;
-        finished = true;
-      }
-    }
-    return { ...t, seconds, runSeconds, active, finished };
-  } catch {
-    return null;
-  }
-};
 import { saveResearchLog } from '../../lib/researchLog';
 import {
   allClearExp,
@@ -250,7 +220,7 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
   const progressRef = useRef({ level: 1, exp: 0 });
 
   // 3. タイマー関連ステート（読み直す前に計測していたら、その続きから）
-  const [restored] = useState(() => restoreTimer(user?.uid ?? null));
+  const [restored] = useState(() => restoreTimer('gamified', user?.uid ?? null));
   const [seconds, setSeconds] = useState(restored?.seconds ?? 0);
   const [isActive, setIsActive] = useState(restored?.active ?? false);
   const [subject, setSubject] = useState(restored?.subject ?? ''); // 教科は毎回自分で選ぶ（選ぶまで開始できない）
@@ -266,6 +236,8 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
   // 集中ボーナス用：今回止めずに続けている秒数と、この計測での最長
   const [runSeconds, setRunSeconds] = useState(restored?.runSeconds ?? 0);
   const [bestRun, setBestRun] = useState(restored?.bestRun ?? 0);
+  const [trimmed, setTrimmed] = useState(restored?.trimmed ?? 0); // 止め忘れとして引いた秒数
+  const [trimOpen, setTrimOpen] = useState(false);
 
   // 4. アニメーション用フレームステート（1〜8）
   const [currentFrame, setCurrentFrame] = useState(1);
@@ -281,7 +253,7 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
   const [dataReady, setDataReady] = useState(false);
   // 記録したときのボスとの戦闘の演出
   const [battle, setBattle] = useState<BattleInfo | null>(null);
-  const [breakOpen, setBreakOpen] = useState(false); // カードバトル（休憩に遊ぶ。試作）
+  const [breakOpen, setBreakOpen] = useState(false); // カードバトル（休憩に遊ぶ）
 
   // 5. BGM関連ステート
   const {
@@ -479,30 +451,68 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
   // 計測セッションの開始時刻（最初に開始を押した時刻。保存・リセットで解除）
   const sessionStartRef = useRef<number | null>(restored?.sessionStart ?? null);
 
+  // ===== 止め忘れ対策（シンプル版と同じ） =====
+  const guard = useTimerGuard({
+    active: isActive,
+    countup: timerMode === 'countup',
+    seconds,
+    subject,
+    initial: restored ?? undefined,
+    onStop: () => setIsActive(false)
+  });
+  // 計測した秒数を直す（full = 直す前の秒数）。続けた時間（集中ボーナス）も同じだけ直す
+  const fixTime = (next: number, full: number, resume: boolean) => {
+    if (full > next) {
+      trackEvent('timer_trim', { label: subject, seconds: full - next });
+      setTrimmed((v) => v + (full - next));
+    }
+    const run = Math.max(0, runSeconds + (next - seconds));
+    setBestRun(Math.min(next, resume ? bestRun : Math.max(bestRun, run)));
+    setRunSeconds(resume ? run : 0);
+    setSeconds(next);
+    guard.clear(next);
+    if (resume) trackEvent('timer_start', { label: subject, seconds: next });
+    setIsActive(resume);
+  };
+  const clearTimer = () => {
+    setIsActive(false);
+    setSeconds(0);
+    setRunSeconds(0);
+    setBestRun(0);
+    setSubject('');
+    setTrimmed(0);
+    guard.clear();
+    sessionStartRef.current = null;
+  };
+  // 前に止めたまま記録していない時間があれば知らせる
+  useEffect(() => {
+    if (restored && !restored.active && !restored.finished && !restored.away && restored.seconds >= 60) {
+      showAlert({ title: '記録していない時間があります', message: `${restored.subject}　${minutesText(restored.seconds)}\n「記録してEXP獲得」を押すと記録できます。` });
+    }
+  }, [restored]);
+
   // 計測の状態を端末に残す（何もしていないときは消す）
   useEffect(() => {
-    try {
-      if (seconds === 0 && !isActive) {
-        localStorage.removeItem(TIMER_KEY);
-        return;
-      }
-      const t: SavedTimer = {
-        uid: user?.uid ?? null,
-        seconds,
-        active: isActive,
-        at: Date.now(),
-        mode: timerMode,
-        target: targetMinutes,
-        subject,
-        runSeconds,
-        bestRun,
-        sessionStart: sessionStartRef.current
-      };
-      localStorage.setItem(TIMER_KEY, JSON.stringify(t));
-    } catch {
-      // 保存できなくても計測は続ける
-    }
-  }, [seconds, isActive, timerMode, targetMinutes, subject, runSeconds, bestRun, user]);
+    saveTimer(
+      'gamified',
+      seconds === 0 && !isActive && !guard.away
+        ? null
+        : {
+            uid: user?.uid ?? null,
+            seconds,
+            active: isActive,
+            mode: timerMode,
+            target: targetMinutes,
+            subject,
+            runSeconds,
+            bestRun,
+            sessionStart: sessionStartRef.current,
+            confirmed: guard.confirmed,
+            away: guard.away,
+            trimmed
+          }
+    );
+  }, [seconds, isActive, timerMode, targetMinutes, subject, runSeconds, bestRun, guard.confirmed, guard.away, trimmed, user]);
   useEffect(() => {
     if (isActive && sessionStartRef.current === null) {
       sessionStartRef.current = Date.now();
@@ -615,6 +625,27 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
     setRewardPop({ exp: total, key: popKey });
     setTimeout(() => setRewardPop((p) => (p && p.key === popKey ? null : p)), 1500);
     addExp(total);
+  };
+
+  // ===== カードバトル（25分勉強するごとに1回） =====
+  const cardKey = `card_battle_run_${user?.uid ?? 'guest'}`;
+  const startCards = (startedAt: number) =>
+    savePlays([...loadPlays(), { id: String(startedAt), dateKey: dayKey(studyNow()) }]);
+  // 終わったら EXP を渡す。同じ回で二度は渡さない
+  const finishCards = (run: Run) => {
+    const plays = loadPlays();
+    const id = String(run.startedAt);
+    const done = plays.find((p) => p.id === id);
+    if (done?.exp !== undefined) return done.exp;
+    const gained = expFor(run, plays);
+    savePlays([...plays.filter((p) => p.id !== id), { id, dateKey: done?.dateKey ?? dayKey(studyNow()), exp: gained }]);
+    trackEvent('card_battle', {
+      label: run.phase === 'won' ? 'won' : run.timeUp ? 'timeup' : 'lost',
+      count: gained,
+      seconds: Math.min(LIMIT_MS, Date.now() - (run.startedAt ?? 0)) / 1000
+    });
+    if (gained > 0) addExp(gained);
+    return gained;
   };
 
   // ===== 週のボス =====
@@ -786,25 +817,23 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
     const levelAtSave = level;
     addExp(totalExpGained);
 
+    // 通信を待つ間にもう一度押して二重に記録しないよう、先に計測を片づける
+    const startedAtMs = sessionStartRef.current;
+    clearTimer();
+    setMemo('');
+
     await saveResearchLog({
       mode: 'gamified',
       uid: user?.uid,
       subject,
       durationSeconds: seconds,
-      startedAtMs: sessionStartRef.current,
+      startedAtMs,
       memo,
       timerType: timerMode,
+      trimmedSeconds: trimmed,
       level: levelAtSave,
       expGained: totalExpGained
     });
-    sessionStartRef.current = null;
-    setBestRun(0);
-
-    setIsActive(false);
-    setSeconds(0);
-    setRunSeconds(0);
-    setMemo('');
-    setSubject('');
   };
 
   // 今日のデイリークエストと、クリアの状況
@@ -827,6 +856,18 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
     const secs = totalSeconds % 60;
     return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
   };
+
+  const shownTime = formatTime(timerMode === 'countdown' ? Math.max(0, targetMinutes * 60 - seconds) : seconds);
+  useTimerTitle(isActive, shownTime);
+
+  // はじめての人への案内（記録がまだない人には自動で出す）
+  const { tour: guideTour, start: startGuide } = useGuide({
+    mode: 'gamified',
+    theme: 'game',
+    uid: user?.uid ?? null,
+    isNew: !restored && !localStorage.getItem('gamified_study_logs'),
+    onTab: () => setActiveTab('timer')
+  });
 
   // 状態の見出し（画面上部のタイマーの上に出す）
   const stageStatus = isActive
@@ -896,6 +937,10 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
     saveSceneryId(id);
     trackEvent('scenery_change', { label: id });
   };
+  // カードバトル：途中のものがあれば続き、なければあと何分の勉強で遊べるか
+  const cardRun = isActive || breakOpen ? null : loadRun(cardKey);
+  const cardEnd = cardRun?.startedAt ? cardRun.startedAt + LIMIT_MS : 0;
+  const cardWait = isActive || breakOpen || cardEnd ? 0 : studyMinutesLeft(logs, loadPlays());
   const focusAchieved = Math.max(bestRun, runSeconds) >= FOCUS_BONUS_SECONDS;
 
   return (
@@ -916,7 +961,10 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
       {breakOpen && (
         <CardBattle
           game={GAME}
-          saveKey={`card_battle_run_${uid ?? 'guest'}`}
+          saveKey={cardKey}
+          scenery={scenery}
+          onStart={startCards}
+          onFinish={finishCards}
           bossName={boss.current.boss.name}
           onClose={() => setBreakOpen(false)}
         />
@@ -935,9 +983,9 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
             <ForestBackground moving={isActive} scene={scene} scenery={scenery} />
 
             {/* アバター描画：歩行の12コマ（walk_sheet.png）。足元を小道に合わせる。
-                --s は表示の倍率（スマホ 0.42、PC 0.5） */}
+                --s は表示の倍率（スマホ 0.33、PC 0.39） */}
             {isActive && (
-              <div className="scene-lit absolute left-1/2 -translate-x-1/2 bottom-[52px] z-10 [--s:0.42] md:[--s:0.5]">
+              <div className="scene-lit absolute left-1/2 -translate-x-1/2 bottom-[52px] z-10 [--s:0.33] md:[--s:0.39]">
                 <div
                   role="img"
                   aria-label="冒険者アバター歩行中"
@@ -964,7 +1012,7 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
       {/* ===== 上部の HUD（レベル・EXP・ライフ・連続日数） ===== */}
       <header className="fixed top-0 inset-x-0 z-30 px-3 pt-3 pb-6 bg-gradient-to-b from-[#312117]/85 via-[#312117]/40 to-transparent">
         <div className="max-w-6xl mx-auto flex items-center justify-between gap-3 md:grid md:grid-cols-[1fr_auto_1fr]">
-          <div className="game-glass rounded-2xl pl-1.5 pr-3 py-1.5 flex items-center gap-2 min-w-0 md:justify-self-start">
+          <div data-guide="level" className="game-glass rounded-2xl pl-1.5 pr-3 py-1.5 flex items-center gap-2 min-w-0 md:justify-self-start">
             <div className="w-9 h-9 shrink-0 rounded-xl bg-[#fdd69f] flex flex-col items-center justify-center shadow-lg shadow-black/30">
               <span className="text-[7px] font-bold text-[#312117] leading-none">Lv.</span>
               <span className="text-sm font-black text-[#312117] leading-none">{level}</span>
@@ -988,7 +1036,7 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
           </div>
 
           {/* PC用ナビゲーションタブ */}
-          <nav className="hidden md:flex shrink-0 game-glass rounded-full p-1 items-center gap-0.5 lg:gap-1 text-xs font-bold">
+          <nav data-guide="tabs" className="hidden md:flex shrink-0 game-glass rounded-full p-1 items-center gap-0.5 lg:gap-1 text-xs font-bold">
             <button onClick={() => setActiveTab('timer')} className={`px-2 lg:px-3 py-1.5 rounded-full whitespace-nowrap transition ${activeTab === 'timer' ? 'bg-[#fdd69f] text-[#312117]' : 'text-[#fdd69f] hover:bg-[#fdd69f]/10'}`}>冒険</button>
             <button onClick={() => setActiveTab('todo')} className={`px-2 lg:px-3 py-1.5 rounded-full whitespace-nowrap transition ${activeTab === 'todo' ? 'bg-[#fdd69f] text-[#312117]' : 'text-[#fdd69f] hover:bg-[#fdd69f]/10'}`}>
               クエスト
@@ -1034,7 +1082,7 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
               </p>
               {/* 加算 / 減算（シンプル版と同じ） */}
               <div className="flex justify-center mt-2">
-                <div className="bg-[#312117]/70 p-0.5 rounded-xl flex gap-0.5 border border-[#fdd69f]/25">
+                <div data-guide="mode" className="bg-[#312117]/70 p-0.5 rounded-xl flex gap-0.5 border border-[#fdd69f]/25">
                   {([['countup', '加算', <Clock size={12} key="i" />], ['countdown', '減算', <Timer size={12} key="i" />]] as const).map(([m, label, icon]) => (
                     <button
                       key={m}
@@ -1066,14 +1114,17 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
                 </div>
               )}
               <p className="game-digits font-mono font-black tracking-tight text-5xl md:text-6xl text-white mt-1">
-                {formatTime(timerMode === 'countdown' ? Math.max(0, targetMinutes * 60 - seconds) : seconds)}
+                {shownTime}
               </p>
               {timerMode === 'countdown' && (
                 <p className="text-[10px] font-bold text-white/70">
                   {seconds > 0 ? `経過 ${formatTime(seconds)}` : `目標: ${targetMinutes}分 カウントダウン`}
                 </p>
               )}
-              {timerMode === 'countdown' && <AlarmSettings theme="game" />}
+              <div className="flex justify-center gap-2">
+                <AlarmSettings theme="game" />
+                <HelpButton theme="game" mode="gamified" onTour={startGuide} />
+              </div>
               {bonusPercent > 0 && (
                 <p className="text-[10px] font-bold text-[#fdd69f] mt-1 flex items-center justify-center gap-1">
                   <Flame size={10} className="text-[#fdd69f]" />
@@ -1088,7 +1139,7 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
               )}
               {/* 教科選択 */}
               {!subject && <p className="text-[10px] font-bold text-[#fdd69f] mt-2">教科を選ぶと学習を開始できます</p>}
-              <div className={`flex justify-center flex-wrap gap-1.5 ${subject ? 'mt-2.5' : 'mt-1.5'}`}>
+              <div data-guide="subject" className={`flex justify-center flex-wrap gap-1.5 ${subject ? 'mt-2.5' : 'mt-1.5'}`}>
                 {['国語', '数学', '英語', '理科', '社会', 'その他'].map((sub) => (
                   <button
                     key={sub}
@@ -1123,11 +1174,30 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
                 </button>
               </div>
             )}
+            {seconds >= 60 && !isActive && (
+              <button onClick={() => setTrimOpen(true)} className="game-glass pointer-events-auto px-4 py-2 rounded-xl text-xs font-bold text-[#fdd69f] underline underline-offset-4">
+                止め忘れていた？ 時間を短くする
+              </button>
+            )}
+            {/* 休憩に遊ぶカードバトル。勉強の計測中は出さない（背の低い画面では、記録するボタンを優先する） */}
+            {!isActive && cardWait > 0 && (
+              <p className={`game-glass px-4 py-2.5 rounded-xl text-xs font-bold text-[#fdd69f]/80 ${seconds > 0 ? '[@media(max-height:640px)]:hidden' : ''}`}>
+                カードバトル：あと{cardWait}分勉強すると遊べます
+              </p>
+            )}
+            {!isActive && cardWait === 0 && (
+              <button
+                onClick={() => setBreakOpen(true)}
+                className={`game-glass pointer-events-auto px-4 py-2.5 rounded-xl text-xs font-bold text-[#fdd69f] hover:brightness-125 ${seconds > 0 ? '[@media(max-height:640px)]:hidden' : ''}`}
+              >
+                {!cardEnd ? '休憩する：カードバトルで遊ぶ（5分まで）' : Date.now() < cardEnd ? 'カードバトルの続きを遊ぶ' : 'カードバトルの結果を見る'}
+              </button>
+            )}
           </div>
 
           {/* ===== 下部の操作ボタン（地面の上に乗せる） ===== */}
           <div className="fixed inset-x-0 bottom-[76px] md:bottom-6 z-20 px-4 flex justify-center">
-            <div className="w-full max-w-sm flex gap-3">
+            <div data-guide="start" className="w-full max-w-sm flex gap-3">
               <button
                 onClick={() => {
                   if (!isActive) prepareAlarm(); // 終わったときに音を出せるようにしておく
@@ -1164,14 +1234,11 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
                 <span className="text-[8px] font-bold leading-none text-white/85">{isPlayingBgm ? bgmNow : 'BGM'}</span>
               </button>
               <button
-                onClick={() => {
+                onClick={async () => {
+                  // 1分以上計測していたら、まちがえて消さないように確かめる
+                  if (seconds >= 60 && !(await showConfirm(`記録しないで、計測した ${minutesText(seconds)} を消しますか？`, { okLabel: '消す', danger: true }))) return;
                   if (seconds > 0) trackEvent('timer_reset', { label: subject, seconds });
-                  setIsActive(false);
-                  setSeconds(0);
-                  setRunSeconds(0);
-                  setBestRun(0);
-                  setSubject('');
-                  sessionStartRef.current = null;
+                  clearTimer();
                 }}
                 className="game-glass w-14 h-14 shrink-0 rounded-2xl text-[#fdd69f] hover:bg-[#fdd69f]/10 transition flex items-center justify-center"
                 title="リセット"
@@ -1186,6 +1253,7 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
         /* ===== ほかのタブはステージの上に開くメニュー ===== */
         <div className="fixed inset-0 z-20 overflow-y-auto bg-[#312117]/75 backdrop-blur-[3px]">
           <main className="max-w-md md:max-w-4xl mx-auto px-4 pt-20 md:pt-24 pb-28 md:pb-10">
+                {(isActive || seconds >= 60) && <RunningBar theme="game" subject={subject} time={shownTime} active={isActive} onOpen={() => setActiveTab('timer')} />}
                 {/* クエストタブ */}
                 {activeTab === 'todo' && (
                   <div className="space-y-4">
@@ -1250,7 +1318,7 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
                     </div>
                   </div>
 
-                  <BossPanel uid={uid} current={boss.current} previous={boss.previous} onClaim={(w, el) => claimBoss(w, el)} onPlayBreak={() => setBreakOpen(true)} />
+                  <BossPanel current={boss.current} previous={boss.previous} onClaim={(w, el) => claimBoss(w, el)} />
                   </div>
                 )}
 
@@ -1401,6 +1469,12 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
                     <SceneryPicker level={level} current={scenery.id} onPick={pickScenery} />
 
                     <div className="space-y-2 pt-2">
+                      <HelpButton
+                        theme="game"
+                        mode="gamified"
+                        onTour={startGuide}
+                        className="w-full py-3 bg-[#1f140d] hover:bg-[#4a3424] text-white font-bold rounded-2xl transition text-xs flex items-center justify-center gap-2 border border-[#fdd69f]/20"
+                      />
                       <button
                         onClick={() => {
                           if (isActive) {
@@ -1451,7 +1525,7 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
       )}
 
       {/* モバイル用ボトムナビゲーション */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-[#312117]/90 backdrop-blur-md border-t border-[#fdd69f]/20 px-1 py-2 flex items-stretch z-30 [&>button+button]:border-l [&>button+button]:border-[#fdd69f]/20">
+      <nav data-guide="tabs" className="md:hidden fixed bottom-0 left-0 right-0 bg-[#312117]/90 backdrop-blur-md border-t border-[#fdd69f]/20 px-1 py-2 flex items-stretch z-30 [&>button+button]:border-l [&>button+button]:border-[#fdd69f]/20">
         <button onClick={() => setActiveTab('timer')} className={`flex-1 min-w-0 flex flex-col items-center gap-1 py-2 text-[10px] max-[359px]:text-[9px] max-[359px]:tracking-tighter font-bold whitespace-nowrap ${activeTab === 'timer' ? 'text-[#fdd69f]' : 'text-[#fdd69f]/45'}`}>
           <Sparkles size={16} /> <span>冒険</span>
         </button>
@@ -1483,6 +1557,36 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
       {timerFinished && (
         <TimerFinishDialog theme="game" subject={subject} minutes={targetMinutes} onClose={() => setTimerFinished(false)} />
       )}
+      <TimerGuardDialogs
+        theme="game"
+        guard={guard}
+        seconds={seconds}
+        subject={subject}
+        onPause={() => {
+          trackEvent('timer_pause', { label: subject, seconds });
+          setBestRun(Math.max(bestRun, runSeconds));
+          setRunSeconds(0);
+          setIsActive(false);
+          setActiveTab('timer');
+          setTrimOpen(true);
+        }}
+        onFix={(next, full, resume) => {
+          fixTime(next, full, resume);
+          setActiveTab('timer');
+        }}
+      />
+      {trimOpen && (
+        <TrimTimeDialog
+          theme="game"
+          seconds={seconds}
+          onClose={() => setTrimOpen(false)}
+          onFix={(next) => {
+            fixTime(next, seconds, false);
+            setTrimOpen(false);
+          }}
+        />
+      )}
+      {guideTour}
     </div>
   );
 };

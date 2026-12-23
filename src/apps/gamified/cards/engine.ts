@@ -116,6 +116,8 @@ export interface Run {
   relic: string;
   choices: string[];
   battle: Battle | null;
+  startedAt?: number; // 時計が動きだした時刻（工房のためし遊びには無い）
+  timeUp?: 'battle' | 'between'; // 時間切れで終わったとき、どこにいたか
   stats: { turns: number; clashWin: number; clashLose: number; damage: number; breaks: number; best: number };
 }
 

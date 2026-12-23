@@ -1,6 +1,6 @@
-// カードバトル：勉強の合間の休憩に遊ぶ、3連戦のカードゲーム（1回3〜5分。途中で閉じても続きから）
+// カードバトル：勉強の合間の休憩に遊ぶ、3連戦のカードゲーム（1回は長くても5分。遊べる条件と EXP は playLimit.ts）
 // ルールは engine.ts、カードや敵の中身は gameData.ts。ここは画面と演出だけ
-// 週のボスの体力・EXP・研究データには影響しない
+// 週のボスの体力には影響しない
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import confetti from 'canvas-confetti';
@@ -13,7 +13,9 @@ import {
 import { characterOf, type GameData } from './gameData';
 import { ActorView, type ActorHandle } from './ActorView';
 import { CardFace, Page } from './CardFace';
-import { LibraryScene } from './LibraryScene';
+import { FieldScene } from './FieldScene';
+import { DAILY_EXP, fullExp, LIMIT_MS, loadRun, STUDY_MINUTES } from './playLimit';
+import type { Scenery } from '../scenery';
 import '../BattleScene.css';
 import './cards.css';
 
@@ -31,20 +33,22 @@ interface Dice {
 }
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-const loadRun = (key: string | null): Run | null => {
-  if (!key) return null;
-  try {
-    const r = JSON.parse(localStorage.getItem(key) ?? 'null') as Run | null;
-    return r?.v === 1 && Array.isArray(r.deck) && r.phase !== 'won' && r.phase !== 'lost' ? r : null;
-  } catch {
-    return null;
-  }
-};
 const freshSeed = () => Math.floor(Math.random() * 2 ** 31);
 const FAST_KEY = 'card_battle_fast';
 const COACH_KEY = 'card_battle_coach'; // はじめての人への一言を、どこまで見たか
 const KANJI = ['一', '二', '三'];
 const VERDICT = { win: '打ち勝った', lose: '押し負けた', tie: '相打ち' } as const;
+
+// 残り時間
+const Clock: React.FC<{ end: number }> = ({ end }) => {
+  const read = () => Math.max(0, Math.ceil((end - Date.now()) / 1000));
+  const [left, setLeft] = useState(read);
+  useEffect(() => {
+    const t = setInterval(() => setLeft(Math.max(0, Math.ceil((end - Date.now()) / 1000))), 250);
+    return () => clearInterval(t);
+  }, [end]);
+  return <span className={`cb-clock ${left <= 60 ? 'is-late' : ''}`} role="timer">残り {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</span>;
+};
 
 // 打ち合いの数字。負けたほうは、まっぷたつに裂ける
 const Roll: React.FC<{ side: 'hero' | 'foe'; n: number; fate: 'win' | 'lose' | 'tie' | null }> = ({ side, n, fate }) => (
@@ -65,8 +69,11 @@ export const CardBattle: React.FC<{
   game: GameData;
   saveKey: string | null; // 途中の状態をしまう場所（null ならしまわない）
   bossName?: string; // 3戦目の敵の名前を、週のボスに合わせる
+  scenery?: Scenery; // 冒険の画面で選んでいる景色
+  onStart?: (startedAt: number) => void; // 時計が動きだした（1回分を使った）
+  onFinish?: (run: Run) => number; // 終わった。もらえた EXP を返す
   onClose: () => void;
-}> = ({ game, saveKey, bossName, onClose }) => {
+}> = ({ game, saveKey, bossName, scenery, onStart, onFinish, onClose }) => {
   const [run, setRun] = useState<Run>(() => loadRun(saveKey) ?? newRun(game, freshSeed()));
   const [view, setView] = useState<Run>(run); // 演出に合わせて、順に進む見た目の状態
   const [busy, setBusy] = useState(false);
@@ -81,6 +88,7 @@ export const CardBattle: React.FC<{
   const [choice, setChoice] = useState<string | null>(null); // 選んだだけで、まだ決めていないもの
   const [over, setOver] = useState<string | null>(null); // いま重ねている先
   const [short, setShort] = useState(false);
+  const [gained, setGained] = useState(0); // もらえた EXP
   const [campPick, setCampPick] = useState<'upgrade' | 'remove' | null>(null);
   const [fast, setFast] = useState(() => localStorage.getItem(FAST_KEY) === '1');
 
@@ -88,6 +96,7 @@ export const CardBattle: React.FC<{
   const enemyRef = useRef<ActorHandle>(null);
   const alive = useRef(true);
   const busyRef = useRef(false);
+  const runRef = useRef(run);
   const speed = useRef(1);
   const ids = useRef(0);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -110,7 +119,9 @@ export const CardBattle: React.FC<{
   const commit = useCallback(
     (r: Run) => {
       setRun(r);
+      runRef.current = r;
       if (!saveKey) return;
+      if ((r.phase === 'won' || r.phase === 'lost') && onFinish) setGained(onFinish(r));
       try {
         if (r.phase === 'won' || r.phase === 'lost') localStorage.removeItem(saveKey);
         else localStorage.setItem(saveKey, JSON.stringify(r));
@@ -118,7 +129,7 @@ export const CardBattle: React.FC<{
         // 端末がいっぱいのときは、しまわずに続ける
       }
     },
-    [saveKey]
+    [saveKey, onFinish]
   );
   const jump = (r: Run) => {
     commit(r);
@@ -130,6 +141,26 @@ export const CardBattle: React.FC<{
     heroRef.current?.reset();
     enemyRef.current?.reset();
   };
+
+  // 時間切れ。演出の途中なら早送りして、終わったところで決着にする
+  const timeUp = useRef<() => void>(() => {});
+  useEffect(() => {
+    timeUp.current = () => {
+      const r = runRef.current;
+      if (!r.startedAt || r.phase === 'won' || r.phase === 'lost' || Date.now() < r.startedAt + LIMIT_MS) return;
+      if (busyRef.current) {
+        speed.current = 8;
+        return;
+      }
+      setSheet(null);
+      setCarry(null);
+      jump({ ...r, phase: 'lost', timeUp: r.phase === 'battle' ? 'battle' : 'between' });
+    };
+  });
+  useEffect(() => {
+    const t = setInterval(() => timeUp.current(), 250);
+    return () => clearInterval(t);
+  }, []);
 
   const pop = useCallback((text: string, kind: Popup['kind'], side: Popup['side']) => {
     const id = ++ids.current;
@@ -259,13 +290,14 @@ export const CardBattle: React.FC<{
     setBusy(false);
   };
 
+  const expired = () => !!run.startedAt && Date.now() >= run.startedAt + LIMIT_MS;
   const play = (uid: number, target: number | null) => {
-    if (busyRef.current || !canPlay(game, run, uid)) return;
+    if (busyRef.current || expired() || !canPlay(game, run, uid)) return;
     const res = playCard(game, run, uid, target);
     void show(res.run, res.events.length ? res.events : [{ type: 'gain', text: '', side: 'hero', after: res.run }]);
   };
   const finishTurn = () => {
-    if (busyRef.current || run.phase !== 'battle') return;
+    if (busyRef.current || expired() || run.phase !== 'battle') return;
     const res = endTurn(game, run);
     void show(res.run, res.events);
   };
@@ -388,6 +420,7 @@ export const CardBattle: React.FC<{
   const topBar = (text: string) => (
     <header className="cb-top">
       <p>{text}</p>
+      {view.startedAt && view.phase !== 'won' && view.phase !== 'lost' && <Clock end={view.startedAt + LIMIT_MS} />}
       <button type="button" className="cb-link" onClick={() => setSheet('menu')}>メニュー</button>
     </header>
   );
@@ -397,12 +430,12 @@ export const CardBattle: React.FC<{
       {inBattle && b && enemy && (
         <>
           <div className={`cb-scene ${shaking ? 'bt-shake' : ''}`} onPointerDown={(e) => !(e.target as HTMLElement).closest('button') && setSel(null)}>
-            <LibraryScene floor={view.floor} />
+            <FieldScene floor={view.floor} scenery={scenery} />
             <div className="cb-shade" />
             <div className="cb-dark" />
             <div className="cb-field cb-stage">
-              <ActorView key={`e${view.floor}`} ref={enemyRef} character={foe} side="right" at={72} hue={enemy.hue} scale={enemy.scale} dizzy={b.broken > 0 && b.ehp > 0} />
-              <ActorView ref={heroRef} character={hero} side="left" at={19} />
+              <ActorView key={`e${view.floor}`} ref={enemyRef} character={foe} side="right" at={70} hue={enemy.hue} scale={enemy.scale} dizzy={b.broken > 0 && b.ehp > 0} />
+              <ActorView ref={heroRef} character={hero} side="left" at={25} />
 
               {/* 敵の体力と体幹 */}
               <div className="cb-vital cb-vital--foe">
@@ -536,7 +569,7 @@ export const CardBattle: React.FC<{
 
       {!inBattle && (
         <>
-          <div className="cb-room-bg"><LibraryScene floor={view.floor} /></div>
+          <div className="cb-room-bg"><FieldScene floor={view.floor} scenery={scenery} /></div>
           {topBar(view.phase !== 'reward' && view.phase !== 'camp' ? '' : `第${KANJI[view.floor] ?? view.floor + 1}戦のあと`)}
         </>
       )}
@@ -544,7 +577,7 @@ export const CardBattle: React.FC<{
       {view.phase === 'relic' && (
         <div className={`cb-room ${choice ? 'has-pick' : ''}`}>
           <h2>何を持っていく？</h2>
-          <p className="cb-room-sub">三連戦のあいだ、ずっと効きます</p>
+          <p className="cb-room-sub">三連戦のあいだ、ずっと効きます{saveKey && <><br />選ぶと始まります。制限時間は5分です</>}</p>
           <div className="cb-choices">
             {view.choices.map((id) => {
               const x = RELICS.find((y) => y.id === id)!;
@@ -557,7 +590,14 @@ export const CardBattle: React.FC<{
           </div>
           <p className="cb-detail">{choice && RELICS.find((x) => x.id === choice)?.text}</p>
           <div className="cb-actions">
-            <button type="button" className={`cb-btn ${choice ? 'is-ready' : ''}`} disabled={!choice} onClick={() => jump(pickRelic(game, run, choice!))}>これを持って行く</button>
+            <button type="button" className={`cb-btn ${choice ? 'is-ready' : ''}`} disabled={!choice} onClick={() => {
+              const next = pickRelic(game, run, choice!);
+              if (saveKey) {
+                next.startedAt = Date.now();
+                onStart?.(next.startedAt);
+              }
+              jump(next);
+            }}>これを持って行く</button>
           </div>
         </div>
       )}
@@ -565,7 +605,7 @@ export const CardBattle: React.FC<{
       {view.phase === 'reward' && (
         <div className={`cb-room ${choice ? 'has-pick' : ''}`}>
           <h2>一枚、持ち帰る</h2>
-          <p className="cb-room-sub">選んだページはデッキに加わります</p>
+          <p className="cb-room-sub">選んだカードはデッキに加わります</p>
           <div className="cb-choices">
             {view.choices.map((id) => (
               <button key={id} type="button" className="cb-choice" aria-pressed={choice === id} aria-label={effective(game, { id, up: false }).name} onClick={() => setChoice(id)}>
@@ -584,7 +624,7 @@ export const CardBattle: React.FC<{
       {view.phase === 'camp' && (
         <div className={`cb-room ${choice ? 'has-pick' : ''}`}>
           <h2>{campPick === 'upgrade' ? 'どれをきたえる？' : campPick === 'remove' ? 'どれを手放す？' : '次の戦いの前に'}</h2>
-          <p className="cb-room-sub">{campPick === 'upgrade' ? 'きたえた後の姿で並んでいます' : campPick === 'remove' ? '弱いページを減らすと、強いページが早く手に来ます' : `一つだけできます。体力 ${view.hp} / ${view.maxHp}`}</p>
+          <p className="cb-room-sub">{campPick === 'upgrade' ? 'きたえた後の姿で並んでいます' : campPick === 'remove' ? '弱いカードを減らすと、強いカードが早く手に来ます' : `一つだけできます。体力 ${view.hp} / ${view.maxHp}`}</p>
           {!campPick ? (
             <div className="cb-choices">
               <button type="button" className="cb-choice" disabled={view.hp >= view.maxHp} aria-label="休む" onClick={() => jump(camp(game, run, { kind: 'rest' }))}>
@@ -617,17 +657,20 @@ export const CardBattle: React.FC<{
 
       {(view.phase === 'won' || view.phase === 'lost') && (
         <div className="cb-room">
-          <h2 style={{ fontSize: 40, marginTop: '4dvh' }}>{view.phase === 'won' ? '三連戦、勝利' : '敗北'}</h2>
-          <p className="cb-room-sub">{view.phase === 'won' ? '図書館に静けさがもどった' : `${enemyName}に、第${KANJI[view.floor] ?? view.floor + 1}戦で敗れた`}</p>
+          <h2 style={{ fontSize: 40, marginTop: '4dvh' }}>{view.phase === 'won' ? '三連戦、勝利' : view.timeUp ? '時間切れ' : '敗北'}</h2>
+          <p className="cb-room-sub">{view.phase === 'won' ? '冒険の道に静けさがもどった' : view.timeUp ? '5分たったので、ここまでの成績で終わりです' : `${enemyName}に、第${KANJI[view.floor] ?? view.floor + 1}戦で敗れた`}</p>
           <dl className="cb-ledger">
+            {saveKey && <div><dt>手に入れた EXP</dt><dd>+{gained}</dd></div>}
+            {saveKey && gained < fullExp(view) && <p className="cb-room-sub">カードバトルの EXP は1日 {DAILY_EXP} までです</p>}
             {[['打ち合い', `${view.stats.clashWin}勝 ${view.stats.clashLose}敗`], ['体幹をくずした', `${view.stats.breaks}回`], ['最大の一撃', view.stats.best], ['与えたダメージ', view.stats.damage]].map(([k, v]) => (
               <div key={k}><dt>{k}</dt><dd>{v}</dd></div>
             ))}
           </dl>
           <div className="cb-actions">
-            <button type="button" className="cb-btn is-ready" onClick={() => jump(newRun(game, freshSeed()))}>もう一度挑む</button>
-            <button type="button" className="cb-btn" onClick={onClose}>{saveKey ? '勉強に戻る' : '工房に戻る'}</button>
+            {!saveKey && <button type="button" className="cb-btn is-ready" onClick={() => jump(newRun(game, freshSeed()))}>もう一度挑む</button>}
+            <button type="button" className={`cb-btn ${saveKey ? 'is-ready' : ''}`} onClick={onClose}>{saveKey ? '勉強に戻る' : '工房に戻る'}</button>
           </div>
+          {saveKey && <p className="cb-room-sub">あと{STUDY_MINUTES}分勉強すると、また遊べます</p>}
         </div>
       )}
 
@@ -639,9 +682,9 @@ export const CardBattle: React.FC<{
             <button type="button" className="cb-btn" onClick={() => setSheet('deck')}>デッキを見る（{view.deck.length}枚）</button>
             <button type="button" className="cb-btn" onClick={() => setSheet('rules')}>ルール</button>
             <button type="button" className="cb-btn" aria-pressed={fast} onClick={() => { setFast(!fast); localStorage.setItem(FAST_KEY, fast ? '0' : '1'); }}>演出の速さ：{fast ? '速い' : 'ふつう'}</button>
-            <button type="button" className="cb-btn" onClick={onClose}>{saveKey ? '中断して勉強に戻る' : '工房に戻る'}</button>
+            <button type="button" className="cb-btn" onClick={onClose}>{saveKey ? '閉じて勉強に戻る' : '工房に戻る'}</button>
           </div>
-          <p className="cb-room-sub">{relic && `持ち物「${relic.name}」：${relic.text}`}{saveKey && <><br />中断しても、次は続きから遊べます。<br />試作のため、週のボスや EXP には影響しません。</>}</p>
+          <p className="cb-room-sub">{relic && `持ち物「${relic.name}」：${relic.text}`}{saveKey && <><br />閉じても時計は進みます。残り時間のうちなら続きから遊べます。</>}</p>
         </div>
       )}
       {sheet === 'deck' && (

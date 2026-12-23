@@ -38,7 +38,7 @@ service cloud.firestore {
       return d.keys().hasOnly([
           'uid', 'participantId', 'deviceId', 'mode', 'subject',
           'durationSeconds', 'durationMinutes', 'startedAt', 'memo',
-          'timerType', 'level', 'expGained', 'userAgent', 'dataset', 'createdAt'
+          'timerType', 'trimmedSeconds', 'level', 'expGained', 'userAgent', 'dataset', 'createdAt'
         ])
         && d.keys().hasAll([
           'uid', 'participantId', 'deviceId', 'mode', 'subject',
@@ -55,6 +55,7 @@ service cloud.firestore {
         && d.startedAt is timestamp
         && (!('memo' in d) || (d.memo is string && d.memo.size() <= 2000))
         && (!('timerType' in d) || d.timerType in ['countup', 'countdown'])
+        && (!('trimmedSeconds' in d) || (d.trimmedSeconds is int && d.trimmedSeconds >= 0 && d.trimmedSeconds <= 864000))
         && (!('level' in d) || (d.level is int && d.level >= 1 && d.level <= 100000))
         && (!('expGained' in d) || (d.expGained is int && d.expGained >= 0 && d.expGained <= 1000000))
         && (!('userAgent' in d) || (d.userAgent is string && d.userAgent.size() <= 512))
@@ -87,8 +88,9 @@ service cloud.firestore {
           'app_launch', 'app_resume', 'bgm_select', 'bgm_play', 'bgm_stop', 'tap_summary',
           'quest_add', 'quest_complete', 'quest_uncomplete', 'quest_delete', 'quest_claim', 'scenery_change',
           'timer_start', 'timer_pause', 'timer_reset', 'timer_finish',
+          'timer_check', 'timer_autostop', 'timer_trim', 'guide',
           'crystal_gain', 'crystal_use', 'focus_bonus',
-          'achievement_unlock', 'boss_defeat', 'boss_claim'
+          'achievement_unlock', 'boss_defeat', 'boss_claim', 'card_battle'
         ]
         && (!('label' in d) || (d.label is string && d.label.size() <= 100))
         && (!('variant' in d) || (d.variant is string && d.variant.size() <= 100))

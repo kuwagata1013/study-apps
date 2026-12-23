@@ -1,15 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { studyDayKey } from '../../lib/studyDay';
-import {
-  Activity, Check, Database, Download, FileSpreadsheet, Flag, FolderPlus, ListChecks, MousePointerClick, Music, Pencil, Power,
-  RefreshCw, RotateCcw, Timer, Users, Clock, X
-} from 'lucide-react';
+import { studyDate, studyDayKey, studyNow } from '../../lib/studyDay';
+import { FileSpreadsheet } from 'lucide-react';
 import { collection, getDocs, orderBy, query } from 'firebase/firestore';
 import { fetchAdminUids } from '../../lib/admins';
 import { db } from '../../firebase';
 import { DATASET_NAME_MAX, datasetLabel, fetchDatasetInfo, renameDataset, setRecordingDataset } from '../../lib/dataset';
 import { downloadXlsx, type Sheet } from '../../lib/xlsx';
 import { showAlert, showConfirm } from '../../lib/dialog';
+import { BarRows, MODE_COLORS, MODE_NAMES, ModeMark, shortTime, TimeChart, type TimeBucket } from './researchCharts';
 
 // ===== 型と変換 =====
 
@@ -34,6 +32,7 @@ interface LogRecord {
   level: number | null;
   expGained: number | null;
   userAgent: string;
+  trimmedSeconds: number; // 止め忘れとして本人が引いた秒数
 }
 
 interface Stats {
@@ -51,8 +50,6 @@ interface ParticipantRow extends Stats {
   first: Date | null;
   last: Date | null;
 }
-
-const TABLE_LIMIT = 200;
 
 const toDate = (v: any): Date | null => (v?.toDate ? v.toDate() : null);
 
@@ -109,7 +106,8 @@ const toRecord = (id: string, d: any): LogRecord => {
     timerType: d.timerType || '',
     level: typeof d.level === 'number' ? d.level : null,
     expGained: typeof d.expGained === 'number' ? d.expGained : null,
-    userAgent: d.userAgent || ''
+    userAgent: d.userAgent || '',
+    trimmedSeconds: typeof d.trimmedSeconds === 'number' ? d.trimmedSeconds : 0
   };
 };
 
@@ -152,12 +150,17 @@ const EVENT_LABELS: Record<string, string> = {
   timer_pause: 'タイマー一時停止',
   timer_reset: 'タイマーリセット',
   timer_finish: 'カウントダウン終了',
+  timer_check: '「まだ勉強していますか？」を表示',
+  timer_autostop: '返事がなくタイマーを自動停止',
+  timer_trim: '止め忘れの時間を引いた',
+  guide: '使い方の案内',
   crystal_gain: 'ライフクリスタル獲得',
   crystal_use: 'ライフクリスタル使用',
   focus_bonus: '集中ボーナス',
   achievement_unlock: '実績を獲得',
   boss_defeat: '週のボスを撃破',
-  boss_claim: '週のボスの報酬'
+  boss_claim: '週のボスの報酬',
+  card_battle: 'カードバトル'
 };
 const eventLabel = (type: string) => EVENT_LABELS[type] ?? type;
 
@@ -256,23 +259,152 @@ const downloadCsv = (filename: string, headers: string[], rows: unknown[][]) => 
 
 // ===== 表示部品 =====
 
-const StatCard: React.FC<{ icon: React.ReactNode; label: string; value: string; sub?: string }> = ({
-  icon,
-  label,
-  value,
-  sub
-}) => (
-  <div className="bg-neutral-900 rounded-2xl p-4 border border-neutral-800">
-    <p className="text-[10px] text-neutral-400 font-bold flex items-center gap-1.5">
-      {icon} {label}
-    </p>
-    <p className="text-xl font-black text-white mt-1">{value}</p>
-    {sub && <p className="text-[10px] text-neutral-500 mt-0.5">{sub}</p>}
+type View = 'summary' | 'people' | 'logs' | 'behavior' | 'manage';
+const VIEWS: { id: View; label: string }[] = [
+  { id: 'summary', label: 'まとめ' },
+  { id: 'people', label: '参加者' },
+  { id: 'logs', label: '学習の記録' },
+  { id: 'behavior', label: '行動' },
+  { id: 'manage', label: 'データの管理' }
+];
+type LogKind = 'all' | 'long' | 'trimmed';
+
+interface PersonRow {
+  key: string;
+  label: string;
+  hasParticipantId: boolean;
+  modes: string[];
+  total: number;
+  count: number;
+  average: number;
+  days: number;
+  last: Date | null;
+  launches: number;
+}
+type SortKey = 'label' | 'total' | 'days' | 'count' | 'average' | 'last' | 'launches';
+const SORTS: [SortKey, string][] = [
+  ['label', '参加者'],
+  ['total', '勉強時間'],
+  ['days', '勉強した日'],
+  ['count', '記録'],
+  ['average', '1回平均'],
+  ['last', '最後の記録'],
+  ['launches', '起動']
+];
+
+const PAGE = 50; // 一覧で一度に出す件数
+const LONG_SECONDS = 3 * 60 * 60; // 止め忘れかもしれない長さ
+const QUIET_DAYS = 3; // これだけ記録がなければ知らせる
+const MAX_DAILY = 45; // これより長い期間は、週ごとにまとめる
+
+const SCREEN_NAMES: Record<string, string> = {
+  timer: 'タイマー', calendar: 'カレンダー', stats: '統計', bgm: 'BGM', profile: '設定', todo: 'クエスト', friends: 'フレンド'
+};
+
+const shortDateTime = (d: Date) =>
+  `${d.getFullYear() === new Date().getFullYear() ? '' : `${d.getFullYear()}/`}${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${pad(d.getMinutes())}`;
+const daysAgo = (d: Date) => daysBetween(studyDate(d), studyNow()) - 1;
+const agoText = (d: Date) => {
+  const n = daysAgo(d);
+  return n <= 0 ? '今日' : n === 1 ? '昨日' : `${n}日前`;
+};
+
+// 日ごと（長い期間は週ごと）の勉強時間。記録のない日も 0 として並べる
+const bucketsOf = (logs: LogRecord[], from: string, to: string): { weekly: boolean; list: TimeBucket[] } => {
+  const dated = logs.filter((l) => l.endedAt).map((l) => ({ log: l, key: studyDayKey(l.endedAt as Date) }));
+  if (dated.length === 0) return { weekly: false, list: [] };
+  const keys = dated.map((x) => x.key).sort();
+  const parse = (k: string) => {
+    const [y, m, d] = k.split('-').map(Number);
+    return new Date(y, m - 1, d);
+  };
+  const first = parse(from && from <= keys[0] ? from : keys[0]);
+  const last = parse(to && to >= keys[keys.length - 1] ? to : keys[keys.length - 1]);
+  const weekly = daysBetween(first, last) > MAX_DAILY;
+  const monday = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7));
+  const list = new Map<string, TimeBucket & { set: Set<string> }>();
+  const short = (d: Date) => `${d.getMonth() + 1}/${d.getDate()}`;
+  for (let d = weekly ? monday(first) : first; d <= last; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + (weekly ? 7 : 1))) {
+    const end = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 6);
+    const title = weekly ? `${short(d)}〜${short(end)}` : `${d.getMonth() + 1}月${d.getDate()}日（${'日月火水木金土'[d.getDay()]}）`;
+    list.set(dateKey(d), { key: dateKey(d), label: short(d), title, simple: 0, gamified: 0, people: 0, set: new Set() });
+  }
+  dated.forEach(({ log, key }) => {
+    const b = list.get(weekly ? dateKey(monday(parse(key))) : key);
+    if (!b) return;
+    if (log.mode === 'simple' || log.mode === 'gamified') b[log.mode] += log.durationSeconds;
+    b.set.add(log.participantKey);
+  });
+  return { weekly, list: [...list.values()].map(({ set, ...b }) => ({ ...b, people: set.size })) };
+};
+
+const th = 'px-3 py-2.5 whitespace-nowrap font-bold text-left';
+const thNum = 'px-3 py-2.5 whitespace-nowrap font-bold text-right';
+const td = 'px-3 py-2.5 whitespace-nowrap';
+const tdNum = 'px-3 py-2.5 whitespace-nowrap text-right tabular-nums';
+
+const Panel: React.FC<{ title: string; note?: string; action?: React.ReactNode; children: React.ReactNode }> = ({ title, note, action, children }) => (
+  <section className="bg-neutral-950 border border-neutral-800 rounded-lg p-4 sm:p-5 min-w-0">
+    <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+      <div className="min-w-0">
+        <h3 className="text-base font-bold text-white">{title}</h3>
+        {note && <p className="mt-0.5 text-sm text-neutral-400">{note}</p>}
+      </div>
+      {action}
+    </div>
+    {children}
+  </section>
+);
+
+// 大事な数字を横に並べる
+const Figures: React.FC<{ items: [string, string, string?][] }> = ({ items }) => (
+  <dl className="flex flex-wrap gap-x-10 gap-y-4 py-1">
+    {items.map(([label, value, sub]) => (
+      <div key={label}>
+        <dt className="text-sm text-neutral-400">{label}</dt>
+        <dd className="mt-0.5 text-2xl font-bold text-white">{value}</dd>
+        {sub && <dd className="text-sm text-neutral-400">{sub}</dd>}
+      </div>
+    ))}
+  </dl>
+);
+
+const TableBox: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <div className="overflow-x-auto -mx-4 sm:mx-0">
+    <table className="w-full text-sm text-neutral-200 [&_thead]:text-neutral-400 [&_tbody_tr:hover]:bg-neutral-900">{children}</table>
   </div>
 );
 
-const th = 'p-3 whitespace-nowrap';
-const td = 'p-3 whitespace-nowrap';
+const EmptyRow: React.FC<{ span: number; text: string }> = ({ span, text }) => (
+  <tr>
+    <td colSpan={span} className="py-10 text-center text-neutral-400">{text}</td>
+  </tr>
+);
+
+const PersonLink: React.FC<{ label: string; ok: boolean; onClick: () => void }> = ({ label, ok, onClick }) => (
+  <button onClick={onClick} className={`font-bold underline underline-offset-4 decoration-neutral-600 hover:decoration-current ${ok ? 'text-white' : 'text-amber-300'}`}>
+    {label}
+  </button>
+);
+
+const CheckItem: React.FC<{ text: string; note: string; action: string; onClick: () => void }> = ({ text, note, action, onClick }) => (
+  <li className="py-3 flex flex-wrap items-center justify-between gap-3">
+    <span>
+      <strong className="text-white">{text}</strong>
+      <span className="block text-neutral-400">{note}</span>
+    </span>
+    <button onClick={onClick} className="h-10 px-4 text-sm font-bold rounded-lg border border-neutral-600 hover:bg-neutral-800">
+      {action}
+    </button>
+  </li>
+);
+
+const More: React.FC<{ total: number; shown: number; onMore: () => void }> = ({ total, shown, onMore }) =>
+  total > shown ? (
+    <button onClick={onMore} className="mt-4 w-full h-11 text-sm font-bold rounded-lg border border-neutral-600 hover:bg-neutral-800">
+      もっと見る（あと {total - shown}件）
+    </button>
+  ) : null;
 
 // ===== 本体 =====
 
@@ -361,7 +493,7 @@ export const ResearchDataPanel: React.FC = () => {
       if (datasetFilter && datasetFilter !== 'all' && String(r.dataset) !== datasetFilter) return false;
       if (modeFilter !== 'all' && r.mode !== modeFilter) return false;
       if (participantFilter !== 'all' && r.participantKey !== participantFilter) return false;
-      const day = at ? dateKey(at) : '';
+      const day = at ? studyDayKey(at) : ''; // 1日の区切りは午前4時（図や学習日数と同じ）
       if (dateFrom && (!day || day < dateFrom)) return false;
       if (dateTo && (!day || day > dateTo)) return false;
       return true;
@@ -633,12 +765,12 @@ export const ResearchDataPanel: React.FC = () => {
     name: '学習記録',
     headers: [
       'データ', 'データ名', 'ログID', '参加者ID', 'UID', '端末ID', 'モード', '教科', '学習時間(秒)', '学習時間(分)',
-      '開始日時', '終了日時', 'タイマー種別', 'レベル', '獲得EXP', 'メモ', 'ユーザーエージェント'
+      '開始日時', '終了日時', 'タイマー種別', 'レベル', '獲得EXP', 'メモ', 'ユーザーエージェント', '止め忘れで引いた時間(秒)'
     ],
     rows: filtered.map((l) => [
       l.dataset, labelOf(l.dataset), l.id, l.participantId, l.uid, l.deviceId, l.mode, l.subject, l.durationSeconds,
       Math.round((l.durationSeconds / 60) * 10) / 10, dateTimeText(l.startedAt), dateTimeText(l.endedAt),
-      l.timerType, l.level ?? '', l.expGained ?? '', l.memo, l.userAgent
+      l.timerType, l.level ?? '', l.expGained ?? '', l.memo, l.userAgent, l.trimmedSeconds || ''
     ])
   });
 
@@ -735,600 +867,635 @@ export const ResearchDataPanel: React.FC = () => {
       return `${e.count ?? 0} 回 / ${durationText(e.seconds ?? 0)}（${round1(tapsPerMinute(e.count ?? 0, e.seconds ?? 0))} 回/分）`;
     }
     if (e.type === 'app_launch') return `この端末で通算 ${e.count ?? '-'} 回目`;
+    if (e.type === 'guide') return e.variant === 'finished' ? '最後まで見た' : `途中で閉じた（${e.count ?? 0}個目）`;
     const parts = [e.type.startsWith('bgm_') && e.label ? bgmLabel(e.mode, e.label, e.variant) : e.label];
     if (e.seconds !== null && e.type !== 'timer_start') parts.push(durationText(e.seconds));
     if (e.count !== null && e.type.startsWith('quest')) parts.push(`目標 ${e.count} 分`);
     return parts.filter(Boolean).join(' / ') || '-';
   };
 
-  const inputCls =
-    'w-full px-3 py-2 text-xs border border-neutral-700 rounded-xl bg-black text-neutral-100 focus:outline-none focus:ring-2 focus:ring-sky-500';
+  // ===== 図と見やすい一覧のための集計 =====
+  const [view, setView] = useState<View>('summary');
+  const [logKind, setLogKind] = useState<LogKind>('all');
+  const [eventType, setEventType] = useState('');
+  const [logLimit, setLogLimit] = useState(PAGE);
+  const [eventLimit, setEventLimit] = useState(PAGE);
+  const [sort, setSort] = useState<{ by: SortKey; asc: boolean }>({ by: 'total', asc: false });
+
+  const buckets = useMemo(() => bucketsOf(filtered, dateFrom, dateTo), [filtered, dateFrom, dateTo]);
+
+  const subjectRows = useMemo(() => {
+    const map = new Map<string, number>();
+    filtered.forEach((l) => map.set(l.subject || '（なし）', (map.get(l.subject || '（なし）') ?? 0) + l.durationSeconds));
+    return [...map.entries()].sort((a, b) => b[1] - a[1]);
+  }, [filtered]);
+
+  // 参加者の一覧：アプリを開いただけで、まだ記録がない人も出す
+  const people = useMemo<PersonRow[]>(() => {
+    const byKey = new Map(participantRows.map((r) => [r.key, r]));
+    const lastSeen = new Map<string, { at: Date; modes: Set<string> }>();
+    filteredEvents.forEach((e) => {
+      const x = lastSeen.get(e.participantKey) ?? { at: e.at ?? new Date(0), modes: new Set<string>() };
+      if (e.at && e.at > x.at) x.at = e.at;
+      if (e.mode === 'simple' || e.mode === 'gamified') x.modes.add(e.mode);
+      lastSeen.set(e.participantKey, x);
+    });
+    return behaviorRows
+      .filter((b) => byKey.has(b.key) || (lastSeen.get(b.key)?.modes.size ?? 0) > 0)
+      .map((b) => {
+        const p = byKey.get(b.key);
+        return {
+          key: b.key,
+          label: b.label,
+          hasParticipantId: b.hasParticipantId,
+          modes: p?.modes ?? [...(lastSeen.get(b.key)?.modes ?? [])],
+          total: b.studySeconds,
+          count: b.studyCount,
+          average: b.studyCount ? b.studySeconds / b.studyCount : 0,
+          days: p?.studyDays ?? 0,
+          last: p?.last ?? null,
+          launches: b.launches
+        };
+      });
+  }, [participantRows, behaviorRows, filteredEvents]);
+  const sortedPeople = useMemo(() => {
+    const value = (p: PersonRow) => (sort.by === 'last' ? (p.last?.getTime() ?? 0) : p[sort.by]);
+    return [...people].sort((a, b) => {
+      const x = value(a);
+      const y = value(b);
+      const d = typeof x === 'string' ? x.localeCompare(String(y), 'ja', { numeric: true }) : x - Number(y);
+      return (sort.asc ? d : -d) || a.label.localeCompare(b.label, 'ja', { numeric: true });
+    });
+  }, [people, sort]);
+
+  const longLogs = filtered.filter((l) => l.durationSeconds >= LONG_SECONDS);
+  const trimmedLogs = filtered.filter((l) => l.trimmedSeconds > 0);
+  // しばらく記録がない人：いま記録中のデータを、期間を区切らずに見ているときだけ意味がある
+  const quiet =
+    selectedDataset !== null && selectedDataset === currentDataset && !dateFrom && !dateTo
+      ? people.filter((p) => p.hasParticipantId && (!p.last || daysAgo(p.last) >= QUIET_DAYS))
+      : [];
+
+  const shownLogs = logKind === 'long' ? longLogs : logKind === 'trimmed' ? trimmedLogs : filtered;
+  const shownEvents = eventType ? filteredEvents.filter((e) => e.type === eventType) : filteredEvents;
+  const eventTypes = [...new Set(filteredEvents.map((e) => e.type))].sort((a, b) => eventLabel(a).localeCompare(eventLabel(b), 'ja'));
+
+  const openView = (v: View) => {
+    setView(v);
+    setLogLimit(PAGE);
+    setEventLimit(PAGE);
+  };
+  const openLogs = (kind: LogKind) => {
+    setLogKind(kind);
+    openView('logs');
+  };
+  const openPerson = (key: string) => {
+    setParticipantFilter(key);
+    openView('people');
+    window.scrollTo({ top: 0 });
+  };
+  const setPeriod = (days: number) => {
+    const to = new Date();
+    setDateTo('');
+    setDateFrom(days ? studyDayKey(new Date(to.getTime() - (days - 1) * DAY_MS)) : '');
+  };
+
+  const person = participantFilter === 'all' ? null : (people.find((p) => p.key === participantFilter) ?? null);
+  const personBehavior = participantFilter === 'all' ? null : (behaviorRows.find((r) => r.key === participantFilter) ?? null);
+  const empty = isLoading ? '読み込み中...' : '条件に合うデータがありません';
+
+  const field = 'h-10 px-3 text-sm border border-neutral-600 rounded-lg bg-neutral-900 text-white focus:outline-none focus:ring-2 focus:ring-sky-500';
+  const plain = 'h-10 px-4 text-sm font-bold rounded-lg border border-neutral-600 text-neutral-100 hover:bg-neutral-800 disabled:opacity-50 whitespace-nowrap';
+  const csvButton = (label: string, onClick: () => void) => (
+    <button onClick={onClick} className={plain}>
+      {label}（CSV）
+    </button>
+  );
+
+  const logTable = (list: LogRecord[], limit: number, withPerson: boolean) => (
+    <TableBox>
+      <thead>
+        <tr>
+          <th className={th}>日時</th>
+          {withPerson && <th className={th}>参加者</th>}
+          <th className={th}>モード</th>
+          <th className={th}>教科</th>
+          <th className={thNum}>勉強時間</th>
+          <th className={th}>メモ</th>
+        </tr>
+      </thead>
+      <tbody>
+        {list.length === 0 && <EmptyRow span={6} text={empty} />}
+        {list.slice(0, limit).map((l) => (
+          <tr key={l.id} className="border-t border-neutral-800">
+            <td className={td}>{l.endedAt ? shortDateTime(l.endedAt) : '直近'}</td>
+            {withPerson && (
+              <td className={td}>
+                <PersonLink label={l.participantLabel} ok={l.hasParticipantId} onClick={() => openPerson(l.participantKey)} />
+              </td>
+            )}
+            <td className={td}><ModeMark mode={l.mode} /></td>
+            <td className={td}>{l.subject}</td>
+            <td className={tdNum}>
+              <strong className="text-white">{durationText(l.durationSeconds)}</strong>
+              {l.durationSeconds >= LONG_SECONDS && <span className="block text-xs text-amber-300">3時間以上</span>}
+              {l.trimmedSeconds > 0 && <span className="block text-xs text-neutral-400">止め忘れ {shortTime(l.trimmedSeconds)} を引いた</span>}
+            </td>
+            <td className="px-3 py-2.5 min-w-40 max-w-md break-words text-neutral-300">{l.memo || ''}</td>
+          </tr>
+        ))}
+      </tbody>
+    </TableBox>
+  );
 
   return (
-    <div className="space-y-4">
-      {/* ヘッダー */}
-      <div className="bg-black rounded-3xl p-5 border border-neutral-800 flex flex-wrap gap-3 justify-between items-center">
-        <div>
-          <h2 className="text-sm font-bold text-white flex items-center gap-2">
-            <Database size={18} className="text-sky-400" /> 研究データ（researchLogs）
-          </h2>
-          <p className="text-[10px] text-neutral-400">
-            全 {logs.length} 件を読み込み済み{loadedAt && `（${dateTimeText(loadedAt)} 時点）`}
-          </p>
-        </div>
-        <button
-          onClick={fetchLogs}
-          disabled={isLoading}
-          className="px-3 py-2 bg-neutral-800 hover:bg-neutral-700 disabled:opacity-60 text-neutral-200 rounded-xl transition border border-neutral-700 text-xs font-bold flex items-center gap-1.5"
-        >
-          <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} />
-          {isLoading ? '読み込み中...' : '最新の状態に更新'}
-        </button>
-      </div>
-
-      {error && <p className="text-xs text-red-400 font-bold">{error}</p>}
-
-      {/* 記録期間（データ1・データ2 …） */}
-      <div className="bg-black rounded-3xl p-5 border border-sky-900/60 space-y-3">
-        <div className="flex flex-wrap gap-3 justify-between items-start">
-          <div>
-            <h3 className="text-xs font-bold text-white flex items-center gap-2">
-              <FolderPlus size={16} className="text-sky-400" /> 記録期間
-            </h3>
-            <p className="text-[11px] text-neutral-300 mt-1">
-              いま記録中：
-              <span className="font-black text-sky-300 text-sm ml-1">
-                {currentDataset === null ? '確認中…' : labelOf(currentDataset)}
-              </span>
-            </p>
-            <p className="text-[10px] text-neutral-500 mt-1 leading-relaxed">
-              次のデータを開始すると、以降の記録は新しい番号で保存され、参加者の端末の進み具合（レベル・EXP・クエスト・学習履歴）は次に開いたときに初期化されます。前のデータは消えません。下でデータを選ぶと、そのデータの記録に戻すこともできます。
-            </p>
+    <div className="space-y-5">
+      {/* 見る範囲（この下のすべての画面・出力に効く） */}
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-xl font-bold text-white">研究データ</h2>
+          <div className="flex flex-wrap items-center gap-2">
+            {loadedAt && <span className="text-sm text-neutral-400">{pad(loadedAt.getHours())}:{pad(loadedAt.getMinutes())} 時点</span>}
+            <button onClick={fetchLogs} disabled={isLoading} className={plain}>
+              {isLoading ? '読み込み中...' : '更新'}
+            </button>
+            <button onClick={exportXlsx} className="h-10 px-4 text-sm font-bold rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white flex items-center gap-2">
+              <FileSpreadsheet size={16} /> Excel で保存
+            </button>
           </div>
-          <button
-            onClick={handleStartNext}
-            disabled={isStartingNext || currentDataset === null}
-            className="px-3 py-2 bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white rounded-xl transition text-xs font-bold flex items-center gap-1.5 whitespace-nowrap"
-          >
-            <FolderPlus size={14} />
-            {isStartingNext
-              ? '切り替え中...'
-              : currentDataset === null
-                ? '次のデータを開始'
-                : `データ${(datasetOptions[datasetOptions.length - 1] ?? currentDataset) + 1} を開始`}
-          </button>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {datasetOptions.map((n) => (
-            <button
-              key={n}
-              onClick={() => setDatasetFilter(String(n))}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
-                datasetFilter === String(n)
-                  ? 'bg-sky-600 text-white border-sky-400'
-                  : 'bg-neutral-900 text-neutral-300 border-neutral-700 hover:bg-neutral-800'
-              }`}
-            >
-              {labelOf(n)}
-              {n === currentDataset && <span className="ml-1 text-[9px] opacity-80">記録中</span>}
-            </button>
-          ))}
-          <button
-            onClick={() => setDatasetFilter('all')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
-              datasetFilter === 'all'
-                ? 'bg-sky-600 text-white border-sky-400'
-                : 'bg-neutral-900 text-neutral-300 border-neutral-700 hover:bg-neutral-800'
-            }`}
-          >
-            すべて
-          </button>
-        </div>
-        {/* 記録中でないデータを選んでいるときは、そのデータの記録に戻せる */}
-        {selectedDataset !== null && currentDataset !== null && selectedDataset !== currentDataset && (
-          <button
-            onClick={() => void handleSwitchTo(selectedDataset)}
-            disabled={isSwitching}
-            className="w-full sm:w-auto px-3 py-2 rounded-xl border border-amber-500/60 bg-amber-500/10 hover:bg-amber-500/20 text-amber-200 text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-50"
-          >
-            <RotateCcw size={14} />
-            {isSwitching ? '切り替え中...' : `「${labelOf(selectedDataset)}」の記録に戻す（いま記録中：${labelOf(currentDataset)}）`}
-          </button>
-        )}
-        {/* 名前の変更（データを1つ選んでいるとき） */}
-        {selectedDataset !== null && (
-          nameDraft === null ? (
-            <button
-              onClick={() => setNameDraft(datasetNames[String(selectedDataset)] ?? '')}
-              className="text-[11px] text-sky-300 hover:text-sky-200 flex items-center gap-1"
-            >
-              <Pencil size={12} /> 「{labelOf(selectedDataset)}」の名前を変更
-            </button>
-          ) : (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                handleSaveName();
-              }}
-              className="flex flex-wrap items-center gap-2"
-            >
-              <span className="text-[11px] text-neutral-400">データ{selectedDataset} の名前</span>
-              <input
-                autoFocus
-                value={nameDraft}
-                maxLength={DATASET_NAME_MAX}
-                onChange={(e) => setNameDraft(e.target.value)}
-                placeholder={`例: 予備実験、本実験1週目（空にすると「データ${selectedDataset}」）`}
-                className="flex-1 min-w-[12rem] px-3 py-1.5 bg-neutral-900 border border-neutral-700 rounded-xl text-xs text-white focus:outline-none focus:border-sky-500"
-              />
-              <button
-                type="submit"
-                disabled={isSavingName}
-                className="px-3 py-1.5 bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white rounded-xl text-xs font-bold flex items-center gap-1"
-              >
-                <Check size={12} /> {isSavingName ? '保存中...' : '保存'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setNameDraft(null)}
-                className="px-3 py-1.5 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 rounded-xl text-xs font-bold"
-              >
-                やめる
-              </button>
-            </form>
-          )
-        )}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-[10px] text-neutral-500">下の集計・一覧・CSV・Excel はすべて「{datasetText}」の内容です</p>
-          <button
-            onClick={exportXlsx}
-            className="px-3 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl transition text-xs font-bold flex items-center gap-1.5"
-          >
-            <FileSpreadsheet size={14} /> まとめてExcel（全シート）
-          </button>
-        </div>
-      </div>
-
-      {/* 絞り込み */}
-      <div className="bg-black rounded-3xl p-5 border border-neutral-800 space-y-3">
-        <div className="flex justify-between items-center">
-          <h3 className="text-xs font-bold text-white">絞り込み</h3>
-          {isFiltered && (
-            <button onClick={clearFilters} className="text-[11px] text-sky-300 hover:text-sky-200 flex items-center gap-1">
-              <X size={12} /> 条件をクリア
-            </button>
-          )}
-        </div>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <label className="space-y-1">
-            <span className="text-[10px] text-neutral-400 font-bold">モード</span>
-            <select value={modeFilter} onChange={(e) => setModeFilter(e.target.value as ModeFilter)} className={inputCls}>
-              <option value="all">すべて</option>
+        <div className="grid grid-cols-2 lg:flex lg:flex-wrap items-end gap-3">
+          <label className="text-sm text-neutral-300 min-w-0">
+            データ
+            <select value={datasetFilter} onChange={(e) => setDatasetFilter(e.target.value)} className={`${field} mt-1 block w-full`}>
+              {datasetOptions.map((n) => (
+                <option key={n} value={n}>{labelOf(n)}{n === currentDataset ? '（記録中）' : ''}</option>
+              ))}
+              <option value="all">すべてのデータ</option>
+            </select>
+          </label>
+          <label className="text-sm text-neutral-300 min-w-0">
+            モード
+            <select value={modeFilter} onChange={(e) => setModeFilter(e.target.value as ModeFilter)} className={`${field} mt-1 block w-full`}>
+              <option value="all">両方</option>
               <option value="simple">シンプル</option>
               <option value="gamified">ゲーム</option>
             </select>
           </label>
-          <label className="space-y-1">
-            <span className="text-[10px] text-neutral-400 font-bold">参加者</span>
-            <select value={participantFilter} onChange={(e) => setParticipantFilter(e.target.value)} className={inputCls}>
+          <label className="text-sm text-neutral-300 min-w-0">
+            参加者
+            <select value={participantFilter} onChange={(e) => setParticipantFilter(e.target.value)} className={`${field} mt-1 block w-full lg:max-w-56`}>
               <option value="all">全員</option>
               {participantOptions.map(([key, label]) => (
                 <option key={key} value={key}>{label}</option>
               ))}
             </select>
           </label>
-          <label className="space-y-1">
-            <span className="text-[10px] text-neutral-400 font-bold">開始日</span>
-            <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className={inputCls} />
+          <label className="text-sm text-neutral-300 min-w-0">
+            期間
+            <select
+              value={!dateFrom && !dateTo ? '0' : !dateTo && dateFrom === studyDayKey(new Date(Date.now() - 6 * DAY_MS)) ? '7' : !dateTo && dateFrom === studyDayKey(new Date(Date.now() - 29 * DAY_MS)) ? '30' : 'custom'}
+              onChange={(e) => (e.target.value === 'custom' ? setDateTo(studyDayKey()) : setPeriod(Number(e.target.value)))}
+              className={`${field} mt-1 block w-full`}
+            >
+              <option value="0">すべて</option>
+              <option value="7">最近7日</option>
+              <option value="30">最近30日</option>
+              <option value="custom">日付で選ぶ</option>
+            </select>
           </label>
-          <label className="space-y-1">
-            <span className="text-[10px] text-neutral-400 font-bold">終了日</span>
-            <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className={inputCls} />
-          </label>
+          {dateTo && (
+            <div className="col-span-2 flex items-center gap-2 text-neutral-300">
+              <input type="date" aria-label="開始日" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className={`${field} min-w-0 flex-1`} />
+              〜
+              <input type="date" aria-label="終了日" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className={`${field} min-w-0 flex-1`} />
+            </div>
+          )}
+          {isFiltered && (
+            <button onClick={clearFilters} className="h-10 px-2 text-sm text-sky-300 underline underline-offset-4 text-left">
+              条件をもとに戻す
+            </button>
+          )}
         </div>
-        <label className="flex items-start gap-2 p-3 rounded-2xl bg-purple-950/40 border border-purple-900/60 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={excludeAdmins}
-            onChange={(e) => setExcludeAdmins(e.target.checked)}
-            className="mt-0.5 accent-purple-500"
+        {error && <p role="alert" className="text-sm text-red-300 font-bold">{error}</p>}
+        {eventError && <p role="alert" className="text-sm text-red-300 font-bold">{eventError}</p>}
+      </section>
+
+      <nav className="flex gap-1 overflow-x-auto overflow-y-hidden border-b border-neutral-700" aria-label="研究データの見かた">
+        {VIEWS.map((v) => (
+          <button
+            key={v.id}
+            onClick={() => openView(v.id)}
+            aria-current={view === v.id ? 'page' : undefined}
+            className={`shrink-0 px-4 py-3 text-sm font-bold border-b-[3px] -mb-px ${view === v.id ? 'border-white text-white' : 'border-transparent text-neutral-400 hover:text-white'}`}
+          >
+            {v.label}
+          </button>
+        ))}
+      </nav>
+
+      {/* ===== まとめ ===== */}
+      {view === 'summary' && (
+        <div className="space-y-5">
+          <Figures
+            items={[
+              ['参加者', `${total.participants}人`],
+              ['勉強時間の合計', shortTime(total.totalSeconds)],
+              ['記録の数', `${total.count}件`],
+              ['1回あたりの平均', total.count ? shortTime(total.totalSeconds / total.count) : '-'],
+              ['1人あたりの合計', total.participants ? shortTime(total.totalSeconds / total.participants) : '-']
+            ]}
           />
-          <span className="text-[11px] text-neutral-200 leading-relaxed">
-            <span className="font-bold">管理者アカウントの記録を除く</span>
-            <span className="block text-neutral-400">
-              管理者 {adminUids.size} 人・学習記録 {adminCounts.logs} 件・行動データ {adminCounts.events} 件
-              {excludeAdmins ? 'を集計と CSV から除いています' : 'も含めて集計しています'}
-              （ログインせずに試した記録は、管理者のものか区別できないので除けません）
-            </span>
-          </span>
-        </label>
-      </div>
 
-      {/* 概要 */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <StatCard icon={<Users size={12} />} label="参加者数" value={`${total.participants} 人`} />
-        <StatCard icon={<ListChecks size={12} />} label="記録数" value={`${total.count} 件`} />
-        <StatCard icon={<Clock size={12} />} label="合計学習時間" value={durationText(total.totalSeconds)} />
-        <StatCard
-          icon={<Timer size={12} />}
-          label="1回あたり平均"
-          value={total.count ? durationText(total.totalSeconds / total.count) : '-'}
-          sub={total.participants ? `1人あたり合計 ${durationText(total.totalSeconds / total.participants)}` : undefined}
-        />
-      </div>
+          {(longLogs.length > 0 || trimmedLogs.length > 0 || quiet.length > 0) && (
+            <Panel title="確認したいこと">
+              <ul className="divide-y divide-neutral-800 text-sm">
+                {longLogs.length > 0 && (
+                  <CheckItem text={`1回で3時間以上の記録が ${longLogs.length} 件`} note="タイマーの止め忘れかもしれません" action="記録を見る" onClick={() => openLogs('long')} />
+                )}
+                {trimmedLogs.length > 0 && (
+                  <CheckItem text={`止め忘れの時間を引いた記録が ${trimmedLogs.length} 件`} note="参加者が自分で時間を短く直した記録です" action="記録を見る" onClick={() => openLogs('trimmed')} />
+                )}
+                {quiet.length > 0 && (
+                  <li className="py-3">
+                    <p className="font-bold text-white">{QUIET_DAYS}日以上、記録がない人が {quiet.length} 人</p>
+                    <p className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1.5">
+                      {quiet.slice(0, 20).map((p) => (
+                        <span key={p.key}>
+                          <PersonLink label={p.label} ok onClick={() => openPerson(p.key)} />
+                          <span className="text-neutral-400">（{p.last ? agoText(p.last) : 'まだ記録なし'}）</span>
+                        </span>
+                      ))}
+                      {quiet.length > 20 && <span className="text-neutral-400">ほか {quiet.length - 20} 人</span>}
+                    </p>
+                  </li>
+                )}
+              </ul>
+            </Panel>
+          )}
 
-      {/* モード別比較 */}
-      <div className="bg-black rounded-3xl p-5 border border-neutral-800 space-y-3">
-        <h3 className="text-xs font-bold text-white">モード別の比較</h3>
-        <div className="overflow-x-auto border border-neutral-800 rounded-2xl">
-          <table className="w-full text-left text-[11px] text-neutral-300">
-            <thead className="bg-neutral-900 text-neutral-400 text-[10px] font-bold border-b border-neutral-800">
+          <Panel title={buckets.weekly ? '週ごとの勉強時間' : '日ごとの勉強時間'} note={buckets.weekly ? '期間が長いので、月曜から日曜までの1週間ずつまとめています' : '1日の区切りは午前4時です'}>
+            {filtered.length === 0 ? <p className="py-8 text-center text-neutral-400">{empty}</p> : <TimeChart buckets={buckets.list} unit={buckets.weekly ? '週' : '日'} />}
+          </Panel>
+
+          <div className="grid lg:grid-cols-2 gap-5">
+            <Panel title="モードのくらべ" note={`シンプル ${modeRows[0].participants}人・ゲーム ${modeRows[1].participants}人。両方使った人は、それぞれに数えています`}>
+              <div className="space-y-5">
+                {(
+                  [
+                    ['1人あたりの勉強時間', (r) => (r.participants ? r.totalSeconds / r.participants : 0), shortTime],
+                    ['1回あたりの勉強時間', (r) => (r.count ? r.totalSeconds / r.count : 0), shortTime],
+                    ['1人あたりの記録の数', (r) => (r.participants ? r.count / r.participants : 0), (v) => `${round1(v)}件`]
+                  ] as [string, (r: Stats) => number, (v: number) => string][]
+                ).map(([name, value, text]) => (
+                  <div key={name}>
+                    <p className="mb-2 text-sm font-bold text-white">{name}</p>
+                    <BarRows
+                      rows={modeRows.map((r) => ({
+                        key: r.mode,
+                        name: MODE_NAMES[r.mode],
+                        value: value(r),
+                        text: r.count ? text(value(r)) : '記録なし',
+                        color: MODE_COLORS[r.mode]
+                      }))}
+                    />
+                  </div>
+                ))}
+              </div>
+            </Panel>
+            <Panel title="教科ごとの勉強時間">
+              {subjectRows.length === 0 ? (
+                <p className="py-8 text-center text-neutral-400">{empty}</p>
+              ) : (
+                <BarRows
+                  rows={subjectRows.map(([name, sec]) => ({
+                    key: name,
+                    name,
+                    value: sec,
+                    text: `${shortTime(sec)}`,
+                    color: '#8b8b8b'
+                  }))}
+                />
+              )}
+            </Panel>
+          </div>
+        </div>
+      )}
+
+      {/* ===== 参加者 ===== */}
+      {view === 'people' && participantFilter === 'all' && (
+        <Panel title={`参加者 ${people.length}人`} note="名前を押すと、その人だけのくわしい記録を見られます。見出しを押すと並べかえます" action={csvButton('参加者別', exportParticipantsCsv)}>
+          <TableBox>
+            <thead>
               <tr>
+                {SORTS.map(([by, label]) => (
+                  <th key={by} className={by === 'label' ? th : thNum} aria-sort={sort.by === by ? (sort.asc ? 'ascending' : 'descending') : 'none'}>
+                    <button onClick={() => setSort({ by, asc: sort.by === by ? !sort.asc : by === 'label' })} className={`font-bold hover:text-white ${sort.by === by ? 'text-white' : ''}`}>
+                      {label}
+                      <span aria-hidden className="inline-block w-4 text-center">{sort.by === by ? (sort.asc ? '▲' : '▼') : ''}</span>
+                    </button>
+                  </th>
+                ))}
                 <th className={th}>モード</th>
-                <th className={th}>参加者数</th>
-                <th className={th}>記録数</th>
-                <th className={th}>合計学習時間</th>
-                <th className={th}>1回あたり平均</th>
-                <th className={th}>1人あたり合計</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-neutral-800">
-              {modeRows.map((r) => (
-                <tr key={r.mode}>
-                  <td className={`${td} font-bold text-white`}>{modeLabel(r.mode)}</td>
-                  <td className={td}>{r.participants} 人</td>
-                  <td className={td}>{r.count} 件</td>
-                  <td className={`${td} font-mono text-green-400`}>{durationText(r.totalSeconds)}</td>
-                  <td className={`${td} font-mono`}>{r.count ? durationText(r.totalSeconds / r.count) : '-'}</td>
-                  <td className={`${td} font-mono`}>{r.participants ? durationText(r.totalSeconds / r.participants) : '-'}</td>
+            <tbody>
+              {sortedPeople.length === 0 && <EmptyRow span={8} text={empty} />}
+              {sortedPeople.map((p) => (
+                <tr key={p.key} className="border-t border-neutral-800">
+                  <td className={td}><PersonLink label={p.label} ok={p.hasParticipantId} onClick={() => openPerson(p.key)} /></td>
+                  <td className={tdNum}><strong className="text-white">{shortTime(p.total)}</strong></td>
+                  <td className={tdNum}>{p.days}日</td>
+                  <td className={tdNum}>{p.count}件</td>
+                  <td className={tdNum}>{p.count ? shortTime(p.average) : '-'}</td>
+                  <td className={tdNum}>{p.last ? agoText(p.last) : 'まだなし'}</td>
+                  <td className={tdNum}>{p.launches}回</td>
+                  <td className={td}><span className="flex gap-3">{p.modes.map((m) => <ModeMark key={m} mode={m} />)}</span></td>
                 </tr>
               ))}
             </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* 参加者別 */}
-      <div className="bg-black rounded-3xl p-5 border border-neutral-800 space-y-3">
-        <div className="flex flex-wrap gap-2 justify-between items-center">
-          <div>
-            <h3 className="text-xs font-bold text-white">参加者別の集計</h3>
-            <p className="text-[10px] text-neutral-500">行を押すと、その参加者だけに絞り込みます</p>
+          </TableBox>
+        </Panel>
+      )}
+      {view === 'people' && participantFilter !== 'all' && (
+        <div className="space-y-5">
+          <div className="flex flex-wrap items-center gap-4">
+            <button onClick={() => setParticipantFilter('all')} className={plain}>全員の一覧に戻る</button>
+            <h3 className="text-xl font-bold text-white">{participantOptions.find(([k]) => k === participantFilter)?.[1] ?? ''}</h3>
           </div>
-          <button
-            onClick={exportParticipantsCsv}
-            className="px-3 py-1.5 bg-green-600 hover:bg-green-500 text-white font-bold rounded-xl text-xs transition flex items-center gap-1.5"
-          >
-            <Download size={14} /> 参加者別CSV
-          </button>
+          <Figures
+            items={[
+              ['勉強時間の合計', shortTime(total.totalSeconds)],
+              ['勉強した日', `${person?.days ?? 0}日`],
+              ['記録の数', `${total.count}件`],
+              ['1回あたりの平均', total.count ? shortTime(total.totalSeconds / total.count) : '-'],
+              ['最後の記録', person?.last ? agoText(person.last) : 'まだなし']
+            ]}
+          />
+          {filtered.length > 0 && (
+            <Panel title={buckets.weekly ? '週ごとの勉強時間' : '日ごとの勉強時間'}>
+              <TimeChart buckets={buckets.list} unit={buckets.weekly ? '週' : '日'} />
+            </Panel>
+          )}
+          {personBehavior && (
+            <Panel title="アプリの使い方">
+              <dl className="grid sm:grid-cols-2 gap-x-10 text-sm">
+                {[
+                  ['起動', `${personBehavior.launches}回（1日あたり ${round1(personBehavior.launchesPerDay)}回）`],
+                  ['タイマー', `開始 ${personBehavior.timerStarts}・一時停止 ${personBehavior.timerPauses}・リセット ${personBehavior.timerResets}`],
+                  ['BGM', personBehavior.bgmPlays ? `${personBehavior.bgmPlays}回・${shortTime(personBehavior.bgmSeconds)}${personBehavior.topBgm ? `（よく使う曲：${personBehavior.topBgm}）` : ''}` : '使っていない'],
+                  ['クエスト', `達成 ${personBehavior.questCompletes}件`],
+                  ['画面のタップ', `${personBehavior.taps}回（1分あたり ${round1(tapsPerMinute(personBehavior.taps, personBehavior.tapSeconds))}回）`],
+                  ['画面を開いていた時間', shortTime(personBehavior.tapSeconds)]
+                ].map(([k, v]) => (
+                  <div key={k} className="flex justify-between gap-4 py-2.5 border-b border-neutral-800">
+                    <dt className="text-neutral-400 shrink-0">{k}</dt>
+                    <dd className="text-right text-white">{v}</dd>
+                  </div>
+                ))}
+              </dl>
+            </Panel>
+          )}
+          <Panel title="この人の学習記録" action={csvButton('記録', exportLogsCsv)}>
+            {logTable(filtered, logLimit, false)}
+            <More total={filtered.length} shown={logLimit} onMore={() => setLogLimit(logLimit + PAGE)} />
+          </Panel>
         </div>
-        <div className="overflow-x-auto border border-neutral-800 rounded-2xl">
-          <table className="w-full text-left text-[11px] text-neutral-300">
-            <thead className="bg-neutral-900 text-neutral-400 text-[10px] font-bold border-b border-neutral-800">
-              <tr>
-                <th className={th}>参加者</th>
-                <th className={th}>モード</th>
-                <th className={th}>記録数</th>
-                <th className={th}>学習日数</th>
-                <th className={th}>合計学習時間</th>
-                <th className={th}>1回平均</th>
-                <th className={th}>最後の記録</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-neutral-800">
-              {participantRows.length === 0 ? (
+      )}
+
+      {/* ===== 学習の記録 ===== */}
+      {view === 'logs' && (
+        <Panel title={`学習の記録 ${shownLogs.length}件`} note="新しい順。CSV には、上で選んだ範囲のすべての記録が入ります" action={csvButton('記録', exportLogsCsv)}>
+          <div className="mb-4 flex flex-wrap gap-x-6 gap-y-2 text-sm" role="radiogroup" aria-label="出す記録">
+            {(
+              [
+                ['all', `すべて（${filtered.length}）`],
+                ['long', `3時間以上（${longLogs.length}）`],
+                ['trimmed', `止め忘れを直した（${trimmedLogs.length}）`]
+              ] as [LogKind, string][]
+            ).map(([k, label]) => (
+              <label key={k} className="flex items-center gap-2 py-1 cursor-pointer">
+                <input type="radio" name="log-kind" checked={logKind === k} onChange={() => setLogKind(k)} className="w-4 h-4 accent-sky-500" /> {label}
+              </label>
+            ))}
+          </div>
+          {logTable(shownLogs, logLimit, true)}
+          <More total={shownLogs.length} shown={logLimit} onMore={() => setLogLimit(logLimit + PAGE)} />
+        </Panel>
+      )}
+
+      {/* ===== 行動 ===== */}
+      {view === 'behavior' && (
+        <div className="space-y-5">
+          <Figures
+            items={[
+              ['起動', `1日 ${round1(avgLaunchesPerDay)}回`, `合計 ${behaviorTotal.launches}回`],
+              ['BGM', shortTime(behaviorTotal.bgmSeconds), `${behaviorTotal.bgmPlays}回再生`],
+              ['画面のタップ', `1分 ${round1(tapsPerMinute(behaviorTotal.taps, behaviorTotal.tapSeconds))}回`, `合計 ${behaviorTotal.taps}回`],
+              ['クエスト達成', `${behaviorTotal.questCompletes}件`]
+            ]}
+          />
+          <Panel title="BGM の利用" note="再生時間の長い順。管理者が差し替えた曲は［ ］に版を付けて分けています" action={csvButton('BGM集計', exportBgmCsv)}>
+            <TableBox>
+              <thead>
                 <tr>
-                  <td colSpan={7} className="p-6 text-center text-neutral-500">
-                    {isLoading ? '読み込み中...' : '該当するデータがありません'}
-                  </td>
+                  <th className={th}>曲</th>
+                  <th className={th}>モード</th>
+                  <th className={thNum}>再生時間</th>
+                  <th className={thNum}>割合</th>
+                  <th className={thNum}>再生</th>
+                  <th className={thNum}>選んだ回数</th>
+                  <th className={thNum}>使った人</th>
                 </tr>
-              ) : (
-                participantRows.map((r) => (
-                  <tr
-                    key={r.key}
-                    onClick={() => setParticipantFilter(r.key)}
-                    className="hover:bg-neutral-900/60 cursor-pointer transition"
-                  >
-                    <td className={`${td} font-mono font-bold ${r.hasParticipantId ? 'text-white' : 'text-amber-300'}`}>{r.label}</td>
-                    <td className={td}>{r.modes.map(modeLabel).join(' / ')}</td>
-                    <td className={td}>{r.count} 件</td>
-                    <td className={td}>{r.studyDays} 日</td>
-                    <td className={`${td} font-mono text-green-400`}>{durationText(r.totalSeconds)}</td>
-                    <td className={`${td} font-mono`}>{durationText(r.totalSeconds / r.count)}</td>
-                    <td className={`${td} font-mono text-neutral-400`}>{dateTimeText(r.last)}</td>
+              </thead>
+              <tbody>
+                {bgmRows.length === 0 && <EmptyRow span={7} text={empty} />}
+                {bgmRows.map((r) => (
+                  <tr key={r.key} className="border-t border-neutral-800">
+                    <td className={`${td} text-white font-bold`}>{r.name}</td>
+                    <td className={td}><ModeMark mode={r.mode} /></td>
+                    <td className={tdNum}>{shortTime(r.seconds)}</td>
+                    <td className={tdNum}>{bgmTotalSeconds > 0 ? Math.round((r.seconds / bgmTotalSeconds) * 100) : 0}%</td>
+                    <td className={tdNum}>{r.plays}回</td>
+                    <td className={tdNum}>{r.selects}回</td>
+                    <td className={tdNum}>{r.participants}人</td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* 記録一覧 */}
-      <div className="bg-black rounded-3xl p-5 border border-neutral-800 space-y-3">
-        <div className="flex flex-wrap gap-2 justify-between items-center">
-          <div>
-            <h3 className="text-xs font-bold text-white">記録一覧</h3>
-            <p className="text-[10px] text-neutral-500">
-              {filtered.length > TABLE_LIMIT
-                ? `新しい順に ${TABLE_LIMIT} 件を表示（CSVには絞り込み結果の全 ${filtered.length} 件が入ります）`
-                : `${filtered.length} 件`}
-            </p>
-          </div>
-          <button
-            onClick={exportLogsCsv}
-            className="px-3 py-1.5 bg-green-600 hover:bg-green-500 text-white font-bold rounded-xl text-xs transition flex items-center gap-1.5"
-          >
-            <Download size={14} /> 記録CSV
-          </button>
-        </div>
-        <div className="overflow-x-auto border border-neutral-800 rounded-2xl">
-          <table className="w-full text-left text-[11px] text-neutral-300">
-            <thead className="bg-neutral-900 text-neutral-400 text-[10px] font-bold border-b border-neutral-800">
-              <tr>
-                <th className={th}>終了日時</th>
-                <th className={th}>参加者</th>
-                <th className={th}>モード</th>
-                <th className={th}>教科</th>
-                <th className={th}>学習時間</th>
-                <th className={th}>Lv / EXP</th>
-                <th className="p-3">メモ</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-neutral-800">
-              {filtered.length === 0 ? (
+                ))}
+              </tbody>
+            </TableBox>
+          </Panel>
+          <Panel title="参加者ごとの行動" note="起動/日は、最初に起動した日から最後に起動した日までの平均です" action={csvButton('行動集計', exportBehaviorCsv)}>
+            <TableBox>
+              <thead>
                 <tr>
-                  <td colSpan={7} className="p-6 text-center text-neutral-500">
-                    {isLoading ? '読み込み中...' : '該当するデータがありません'}
-                  </td>
+                  <th className={th}>参加者</th>
+                  <th className={thNum}>起動</th>
+                  <th className={thNum}>起動/日</th>
+                  <th className={thNum}>BGM</th>
+                  <th className={th}>よく使った BGM</th>
+                  <th className={thNum}>タップ/分</th>
+                  <th className={thNum}>クエスト達成</th>
+                  <th className={thNum}>タイマー開始</th>
+                  <th className={thNum}>一時停止</th>
+                  <th className={thNum}>リセット</th>
                 </tr>
-              ) : (
-                filtered.slice(0, TABLE_LIMIT).map((l) => (
-                  <tr key={l.id} className="hover:bg-neutral-900/50 transition">
-                    <td className={`${td} font-mono text-neutral-400`}>{dateTimeText(l.endedAt) || '直近'}</td>
-                    <td className={`${td} font-mono font-bold ${l.hasParticipantId ? 'text-white' : 'text-amber-300'}`}>{l.participantLabel}</td>
-                    <td className={td}>
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[9px] font-bold ${
-                          l.mode === 'simple' ? 'bg-blue-900/50 text-blue-300' : 'bg-sky-900/50 text-sky-300'
-                        }`}
-                      >
-                        {modeLabel(l.mode)}
+              </thead>
+              <tbody>
+                {behaviorRows.length === 0 && <EmptyRow span={10} text={empty} />}
+                {behaviorRows.map((r) => (
+                  <tr key={r.key} className="border-t border-neutral-800">
+                    <td className={td}><PersonLink label={r.label} ok={r.hasParticipantId} onClick={() => openPerson(r.key)} /></td>
+                    <td className={tdNum}>{r.launches}回</td>
+                    <td className={tdNum}>{round1(r.launchesPerDay)}</td>
+                    <td className={tdNum}>{r.bgmPlays ? shortTime(r.bgmSeconds) : '-'}</td>
+                    <td className={td}>{r.topBgm || '-'}</td>
+                    <td className={tdNum}>{round1(tapsPerMinute(r.taps, r.tapSeconds))}</td>
+                    <td className={tdNum}>{r.questCompletes}</td>
+                    <td className={tdNum}>{r.timerStarts}</td>
+                    <td className={tdNum}>{r.timerPauses}</td>
+                    <td className={tdNum}>{r.timerResets}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </TableBox>
+          </Panel>
+          <Panel title={`行動の記録 ${shownEvents.length}件`} note="新しい順。CSV には、上で選んだ範囲のすべての種類が入ります" action={csvButton('行動記録', exportEventsCsv)}>
+            <label className="mb-4 flex flex-wrap items-center gap-3 text-sm text-neutral-300">
+              種類
+              <select value={eventType} onChange={(e) => setEventType(e.target.value)} className={field}>
+                <option value="">すべて</option>
+                {eventTypes.map((t) => <option key={t} value={t}>{eventLabel(t)}</option>)}
+              </select>
+            </label>
+            <TableBox>
+              <thead>
+                <tr>
+                  <th className={th}>日時</th>
+                  <th className={th}>参加者</th>
+                  <th className={th}>したこと</th>
+                  <th className={th}>内容</th>
+                  <th className={th}>場所</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shownEvents.length === 0 && <EmptyRow span={5} text={empty} />}
+                {shownEvents.slice(0, eventLimit).map((e) => (
+                  <tr key={e.id} className="border-t border-neutral-800">
+                    <td className={td}>{e.at ? shortDateTime(e.at) : '直近'}</td>
+                    <td className={td}><PersonLink label={e.participantLabel} ok={e.hasParticipantId} onClick={() => openPerson(e.participantKey)} /></td>
+                    <td className={`${td} text-white font-bold`}>{eventLabel(e.type)}</td>
+                    <td className="px-3 py-2.5 min-w-40 max-w-md break-words">{eventDetail(e)}</td>
+                    <td className={td}>{[e.mode === 'start' ? 'スタート画面' : modeLabel(e.mode), SCREEN_NAMES[e.screen] ?? e.screen].filter(Boolean).join('・')}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </TableBox>
+            <More total={shownEvents.length} shown={eventLimit} onMore={() => setEventLimit(eventLimit + PAGE)} />
+          </Panel>
+        </div>
+      )}
+
+      {/* ===== データの管理 ===== */}
+      {view === 'manage' && (
+        <div className="space-y-5">
+          <Panel title="記録するデータ" note="予備実験と本実験のように、記録を分けて保存できます">
+            <p className="text-sm">
+              いま記録中：<strong className="text-lg text-white">{currentDataset === null ? '確認中…' : labelOf(currentDataset)}</strong>
+            </p>
+            <ul className="mt-4 text-sm">
+              {datasetOptions.map((n) => (
+                <li key={n} className="py-3 border-t border-neutral-800 flex flex-wrap items-center justify-between gap-3">
+                  {nameDraft !== null && selectedDataset === n ? (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void handleSaveName();
+                      }}
+                      className="flex flex-wrap items-center gap-2 w-full"
+                    >
+                      <input
+                        autoFocus
+                        aria-label={`データ${n}の名前`}
+                        value={nameDraft}
+                        maxLength={DATASET_NAME_MAX}
+                        onChange={(e) => setNameDraft(e.target.value)}
+                        placeholder={`例: 予備実験（空にすると「データ${n}」）`}
+                        className={`${field} flex-1 min-w-48`}
+                      />
+                      <button type="submit" disabled={isSavingName} className="h-10 px-4 text-sm font-bold rounded-lg bg-sky-700 hover:bg-sky-600 text-white disabled:opacity-50">
+                        {isSavingName ? '保存中...' : '保存'}
+                      </button>
+                      <button type="button" onClick={() => setNameDraft(null)} className={plain}>やめる</button>
+                    </form>
+                  ) : (
+                    <>
+                      <span>
+                        <strong className="text-white">{labelOf(n)}</strong>
+                        <span className="ml-3 text-neutral-400">
+                          学習記録 {logs.filter((l) => l.dataset === n && !isAdminRecord(l)).length}件{n === currentDataset && '・記録中'}
+                        </span>
                       </span>
-                    </td>
-                    <td className={`${td} font-bold text-white`}>{l.subject}</td>
-                    <td className={`${td} font-mono text-green-400`}>{durationText(l.durationSeconds)}</td>
-                    <td className={`${td} font-mono text-neutral-400`}>
-                      {l.level !== null ? `Lv.${l.level} / +${l.expGained ?? 0}` : '-'}
-                    </td>
-                    <td className="p-3 text-neutral-400 max-w-xs truncate">{l.memo || '-'}</td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+                      <span className="flex flex-wrap gap-2">
+                        <button
+                          onClick={() => {
+                            setDatasetFilter(String(n));
+                            setNameDraft(datasetNames[String(n)] ?? '');
+                          }}
+                          className={plain}
+                        >
+                          名前を変える
+                        </button>
+                        {currentDataset !== null && n !== currentDataset && (
+                          <button onClick={() => void handleSwitchTo(n)} disabled={isSwitching} className={plain}>
+                            このデータの記録に戻す
+                          </button>
+                        )}
+                      </span>
+                    </>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <div className="mt-2 pt-4 border-t border-neutral-800 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm text-neutral-300 leading-relaxed max-w-xl">
+                新しいデータを始めると、参加者のレベル・EXP・学習履歴は、次に開いたときに初期化されます。前のデータは消えず、あとで戻せます。
+              </p>
+              <button
+                onClick={handleStartNext}
+                disabled={isStartingNext || currentDataset === null}
+                className="h-10 px-4 text-sm font-bold rounded-lg bg-sky-700 hover:bg-sky-600 text-white disabled:opacity-50"
+              >
+                {isStartingNext ? '切り替え中...' : `データ${(datasetOptions[datasetOptions.length - 1] ?? 1) + 1} を始める`}
+              </button>
+            </div>
+          </Panel>
 
-      {/* ===== 行動データ ===== */}
-      <div className="bg-black rounded-3xl p-5 border border-neutral-800">
-        <h2 className="text-sm font-bold text-white flex items-center gap-2">
-          <Activity size={18} className="text-sky-400" /> 行動データ（researchEvents）
-        </h2>
-        <p className="text-[10px] text-neutral-400">
-          全 {events.length} 件を読み込み済み。起動・BGM・画面タップ・クエスト・タイマー操作の記録です（上の絞り込みが反映されます）
-        </p>
-        {eventError && <p className="text-xs text-red-400 font-bold mt-2">{eventError}</p>}
-      </div>
+          <Panel title="ファイルに保存" note={`いま上で選んでいる範囲（${datasetText}）の内容を保存します`}>
+            <div className="flex flex-wrap gap-3">
+              <button onClick={exportXlsx} className="h-10 px-4 text-sm font-bold rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white flex items-center gap-2">
+                <FileSpreadsheet size={16} /> 全部まとめて Excel
+              </button>
+              {csvButton('参加者別', exportParticipantsCsv)}
+              {csvButton('学習記録', exportLogsCsv)}
+              {csvButton('行動集計', exportBehaviorCsv)}
+              {csvButton('BGM集計', exportBgmCsv)}
+              {csvButton('行動記録', exportEventsCsv)}
+            </div>
+          </Panel>
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <StatCard
-          icon={<Power size={12} />}
-          label="起動頻度"
-          value={`${round1(avgLaunchesPerDay)} 回/日`}
-          sub={`参加者平均・起動 合計 ${behaviorTotal.launches} 回`}
-        />
-        <StatCard
-          icon={<Music size={12} />}
-          label="BGM再生"
-          value={`${behaviorTotal.bgmPlays} 回`}
-          sub={`合計 ${durationText(behaviorTotal.bgmSeconds)}`}
-        />
-        <StatCard
-          icon={<MousePointerClick size={12} />}
-          label="画面タップ"
-          value={`${behaviorTotal.taps} 回`}
-          sub={`平均 ${round1(tapsPerMinute(behaviorTotal.taps, behaviorTotal.tapSeconds))} 回/分`}
-        />
-        <StatCard
-          icon={<Flag size={12} />}
-          label="クエスト達成"
-          value={`${behaviorTotal.questCompletes} 件`}
-          sub={`追加 ${behaviorTotal.questAdds} 件`}
-        />
-      </div>
-
-      {/* BGM の利用状況 */}
-      <div className="bg-black rounded-3xl p-5 border border-neutral-800 space-y-3">
-        <div className="flex flex-wrap gap-2 justify-between items-center">
-          <div>
-            <h3 className="text-xs font-bold text-white">BGMの利用状況</h3>
-            <p className="text-[10px] text-neutral-500">再生時間の長い順。割合 = その曲の再生時間 ÷ すべての曲の再生時間。管理者が差し替えた曲は［ ］に差し替えた版を付けて分けています</p>
-          </div>
-          <button
-            onClick={exportBgmCsv}
-            className="px-3 py-1.5 bg-green-600 hover:bg-green-500 text-white font-bold rounded-xl text-xs transition flex items-center gap-1.5"
-          >
-            <Download size={14} /> BGM集計CSV
-          </button>
+          <Panel title="管理者の記録">
+            <label className="flex items-start gap-3 text-sm cursor-pointer">
+              <input type="checkbox" checked={excludeAdmins} onChange={(e) => setExcludeAdmins(e.target.checked)} className="mt-1 w-4 h-4 accent-sky-500" />
+              <span className="leading-relaxed">
+                <strong className="text-white">管理者アカウントの記録を、集計とファイルから除く</strong>
+                <span className="block text-neutral-400">
+                  管理者 {adminUids.size}人：学習記録 {adminCounts.logs}件・行動 {adminCounts.events}件。ログインせずに試した記録は見分けられないので、除けません。
+                </span>
+              </span>
+            </label>
+          </Panel>
         </div>
-        <div className="overflow-x-auto border border-neutral-800 rounded-2xl">
-          <table className="w-full text-left text-[11px] text-neutral-300">
-            <thead className="bg-neutral-900 text-neutral-400 text-[10px] font-bold border-b border-neutral-800">
-              <tr>
-                <th className={th}>モード</th>
-                <th className={th}>曲</th>
-                <th className={th}>選択</th>
-                <th className={th}>再生</th>
-                <th className={th}>再生時間</th>
-                <th className={`${th} w-1/3`}>割合</th>
-                <th className={th}>再生した人数</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-neutral-800">
-              {bgmRows.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="p-6 text-center text-neutral-500">
-                    {isLoading ? '読み込み中...' : 'BGMの記録がありません'}
-                  </td>
-                </tr>
-              ) : (
-                bgmRows.map((r) => {
-                  const pct = bgmTotalSeconds > 0 ? (r.seconds / bgmTotalSeconds) * 100 : 0;
-                  return (
-                    <tr key={r.key}>
-                      <td className={td}>{modeLabel(r.mode)}</td>
-                      <td className={`${td} font-bold text-white`}>{r.name}</td>
-                      <td className={td}>{r.selects} 回</td>
-                      <td className={td}>{r.plays} 回</td>
-                      <td className={`${td} font-mono`}>{durationText(r.seconds)}</td>
-                      <td className={td}>
-                        <div className="flex items-center gap-2">
-                          <div className="flex-1 h-2 bg-neutral-800 rounded-full overflow-hidden min-w-16">
-                            <div className="h-full bg-sky-500 rounded-full" style={{ width: `${pct}%` }} />
-                          </div>
-                          <span className="font-mono w-12 text-right">{round1(pct)}%</span>
-                        </div>
-                      </td>
-                      <td className={td}>{r.participants} 人</td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* 参加者別の行動 */}
-      <div className="bg-black rounded-3xl p-5 border border-neutral-800 space-y-3">
-        <div className="flex flex-wrap gap-2 justify-between items-center">
-          <div>
-            <h3 className="text-xs font-bold text-white">参加者別の行動</h3>
-            <p className="text-[10px] text-neutral-500">起動/日 = 起動回数 ÷ 最初に起動した日から最後に起動した日までの日数。タップ/分 = タップ数 ÷ アプリを表示していた時間。行を押すとその参加者に絞り込みます</p>
-          </div>
-          <button
-            onClick={exportBehaviorCsv}
-            className="px-3 py-1.5 bg-green-600 hover:bg-green-500 text-white font-bold rounded-xl text-xs transition flex items-center gap-1.5"
-          >
-            <Download size={14} /> 行動集計CSV
-          </button>
-        </div>
-        <div className="overflow-x-auto border border-neutral-800 rounded-2xl">
-          <table className="w-full text-left text-[11px] text-neutral-300">
-            <thead className="bg-neutral-900 text-neutral-400 text-[10px] font-bold border-b border-neutral-800">
-              <tr>
-                <th className={th}>参加者</th>
-                <th className={th}>起動</th>
-                <th className={th}>起動/日</th>
-                <th className={th}>BGM再生</th>
-                <th className={th}>よく使ったBGM</th>
-                <th className={th}>タップ</th>
-                <th className={th}>タップ/分</th>
-                <th className={th}>クエスト 追加/達成/削除</th>
-                <th className={th}>タイマー 開始/停止/リセット</th>
-                <th className={th}>学習時間</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-neutral-800">
-              {behaviorRows.length === 0 ? (
-                <tr>
-                  <td colSpan={10} className="p-6 text-center text-neutral-500">
-                    {isLoading ? '読み込み中...' : '該当するデータがありません'}
-                  </td>
-                </tr>
-              ) : (
-                behaviorRows.map((r) => (
-                  <tr
-                    key={r.key}
-                    onClick={() => setParticipantFilter(r.key)}
-                    className="hover:bg-neutral-900/60 cursor-pointer transition"
-                  >
-                    <td className={`${td} font-mono font-bold ${r.hasParticipantId ? 'text-white' : 'text-amber-300'}`}>{r.label}</td>
-                    <td className={td}>{r.launches} 回{r.resumes > 0 && <span className="text-neutral-500">（再開 {r.resumes}）</span>}</td>
-                    <td className={td}>
-                      <span className="font-mono font-bold text-white">{round2(r.launchesPerDay)}</span>
-                      {r.spanDays > 0 && <span className="text-neutral-500">（{r.launchDays}日起動 / {r.spanDays}日間）</span>}
-                    </td>
-                    <td className={td}>{r.bgmPlays} 回 / {durationText(r.bgmSeconds)}</td>
-                    <td className={td}>{r.topBgm || <span className="text-neutral-600">-</span>}</td>
-                    <td className={td}>{r.taps} 回</td>
-                    <td className={`${td} font-mono`}>{round1(tapsPerMinute(r.taps, r.tapSeconds))}</td>
-                    <td className={td}>{r.questAdds} / {r.questCompletes} / {r.questDeletes}</td>
-                    <td className={td}>{r.timerStarts} / {r.timerPauses} / {r.timerResets}</td>
-                    <td className={`${td} font-mono text-green-400`}>{durationText(r.studySeconds)}</td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* 行動の記録一覧 */}
-      <div className="bg-black rounded-3xl p-5 border border-neutral-800 space-y-3">
-        <div className="flex flex-wrap gap-2 justify-between items-center">
-          <div>
-            <h3 className="text-xs font-bold text-white">行動の記録一覧</h3>
-            <p className="text-[10px] text-neutral-500">
-              {filteredEvents.length > TABLE_LIMIT
-                ? `新しい順に ${TABLE_LIMIT} 件を表示（CSVには絞り込み結果の全 ${filteredEvents.length} 件が入ります）`
-                : `${filteredEvents.length} 件`}
-            </p>
-          </div>
-          <button
-            onClick={exportEventsCsv}
-            className="px-3 py-1.5 bg-green-600 hover:bg-green-500 text-white font-bold rounded-xl text-xs transition flex items-center gap-1.5"
-          >
-            <Download size={14} /> 行動記録CSV
-          </button>
-        </div>
-        <div className="overflow-x-auto border border-neutral-800 rounded-2xl">
-          <table className="w-full text-left text-[11px] text-neutral-300">
-            <thead className="bg-neutral-900 text-neutral-400 text-[10px] font-bold border-b border-neutral-800">
-              <tr>
-                <th className={th}>日時</th>
-                <th className={th}>参加者</th>
-                <th className={th}>モード / 画面</th>
-                <th className={th}>種類</th>
-                <th className="p-3">内容</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-neutral-800">
-              {filteredEvents.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="p-6 text-center text-neutral-500">
-                    {isLoading ? '読み込み中...' : '該当するデータがありません'}
-                  </td>
-                </tr>
-              ) : (
-                filteredEvents.slice(0, TABLE_LIMIT).map((e) => (
-                  <tr key={e.id} className="hover:bg-neutral-900/50 transition">
-                    <td className={`${td} font-mono text-neutral-400`}>{dateTimeText(e.at) || '直近'}</td>
-                    <td className={`${td} font-mono font-bold ${e.hasParticipantId ? 'text-white' : 'text-amber-300'}`}>{e.participantLabel}</td>
-                    <td className={`${td} text-neutral-400`}>
-                      {e.mode === 'start' ? 'スタート' : modeLabel(e.mode)}
-                      {e.screen && ` / ${e.screen}`}
-                    </td>
-                    <td className={`${td} font-bold text-white`}>{eventLabel(e.type)}</td>
-                    <td className="p-3 text-neutral-400 max-w-xs truncate">{eventDetail(e)}</td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      )}
     </div>
   );
 };

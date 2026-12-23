@@ -33,7 +33,12 @@ import { startTicker } from '../../lib/ticker';
 import { studyDayKey, studyNow } from '../../lib/studyDay';
 import { fireAlarm, prepareAlarm, useKeepAwake } from '../../lib/timerAlarm';
 import { signOut } from 'firebase/auth';
-import { showAlert } from '../../lib/dialog';
+import { showAlert, showConfirm } from '../../lib/dialog';
+import { restoreTimer, saveTimer } from '../../lib/timerStore';
+import { useTimerGuard } from '../../lib/useTimerGuard';
+import { useTimerTitle } from '../../lib/useTimerTitle';
+import { minutesText, RunningBar, TimerGuardDialogs, TrimTimeDialog } from '../../components/TimerGuardDialogs';
+import { HelpButton, useGuide } from '../../components/Guide';
 import { getOverride, playSe, soundName, useSoundOverrides } from '../../lib/sounds';
 import SeSettings from '../../components/SeSettings';
 
@@ -85,14 +90,19 @@ export const SimpleApp: React.FC<SimpleAppProps> = ({
   // 1. タブ管理 (timer | calendar | stats | bgm | profile)
   const [activeTab, setActiveTab] = useState<'timer' | 'calendar' | 'stats' | 'bgm' | 'profile'>('timer');
 
-  // 2. タイマー関連ステート
-  const [timerMode, setTimerMode] = useState<'countup' | 'countdown'>('countup');
-  const [targetMinutes, setTargetMinutes] = useState(25);
-  const [timerFinished, setTimerFinished] = useState(false); // 減算が終わったときのポップアップ
-  const [seconds, setSeconds] = useState(0);
-  const [elapsedSecondsCount, setElapsedSecondsCount] = useState(0);
-  const [isActive, setIsActive] = useState(false);
-  const [subject, setSubject] = useState(''); // 教科は毎回自分で選ぶ（選ぶまで開始できない）
+  // 2. タイマー関連ステート（読み直す前に計測していたら、その続きから。ゲーム版と同じ）
+  const [restored] = useState(() => restoreTimer('simple', user?.uid ?? null));
+  const [timerMode, setTimerMode] = useState<'countup' | 'countdown'>(restored?.mode ?? 'countup');
+  const [targetMinutes, setTargetMinutes] = useState(restored?.target ?? 25);
+  const [timerFinished, setTimerFinished] = useState(restored?.finished ?? false); // 減算が終わったときのポップアップ
+  const [seconds, setSeconds] = useState(
+    !restored ? 0 : restored.mode === 'countdown' ? Math.max(0, restored.target * 60 - restored.seconds) : restored.seconds
+  );
+  const [elapsedSecondsCount, setElapsedSecondsCount] = useState(restored?.seconds ?? 0);
+  const [isActive, setIsActive] = useState(restored?.active ?? false);
+  const [trimmed, setTrimmed] = useState(restored?.trimmed ?? 0); // 止め忘れとして引いた秒数
+  const [trimOpen, setTrimOpen] = useState(false);
+  const [subject, setSubject] = useState(restored?.subject ?? ''); // 教科は毎回自分で選ぶ（選ぶまで開始できない）
   const [memo, setMemo] = useState('');
 
   // 3. データステート
@@ -133,15 +143,13 @@ export const SimpleApp: React.FC<SimpleAppProps> = ({
       return;
     }
 
-    setTimerMode(newMode);
-
-    if (elapsedSecondsCount === 0 && seconds === 0) {
-      if (newMode === 'countdown') {
-        setSeconds(targetMinutes * 60);
-      } else {
-        setSeconds(0);
-      }
+    if (elapsedSecondsCount > 0 && newMode === 'countdown' && elapsedSecondsCount >= targetMinutes * 60) {
+      showAlert('目標時間をこえているので減算にできません。記録するかリセットしてください。');
+      return;
     }
+
+    setTimerMode(newMode);
+    setSeconds(newMode === 'countdown' ? targetMinutes * 60 - elapsedSecondsCount : elapsedSecondsCount);
   };
 
   // 減算モードの目標分数指定
@@ -153,7 +161,7 @@ export const SimpleApp: React.FC<SimpleAppProps> = ({
   };
 
   // 計測セッションの開始時刻（最初に開始を押した時刻。保存・リセットで解除）
-  const sessionStartRef = useRef<number | null>(null);
+  const sessionStartRef = useRef<number | null>(restored?.sessionStart ?? null);
   useEffect(() => {
     if (isActive && sessionStartRef.current === null) {
       sessionStartRef.current = Date.now();
@@ -202,6 +210,67 @@ export const SimpleApp: React.FC<SimpleAppProps> = ({
 
   useKeepAwake(isActive && timerMode === 'countdown');
 
+  // ===== 止め忘れ対策（ゲーム版と同じ） =====
+  const guard = useTimerGuard({
+    active: isActive,
+    countup: timerMode === 'countup',
+    seconds: elapsedSecondsCount,
+    subject,
+    initial: restored ?? undefined,
+    onStop: () => setIsActive(false)
+  });
+  // 計測した秒数を直す（full = 直す前の秒数）
+  const fixTime = (next: number, full: number, resume: boolean) => {
+    if (full > next) {
+      trackEvent('timer_trim', { label: subject, seconds: full - next });
+      setTrimmed((v) => v + (full - next));
+    }
+    setElapsedSecondsCount(next);
+    setSeconds(timerMode === 'countdown' ? Math.max(0, targetMinutes * 60 - next) : next);
+    guard.clear(next);
+    if (resume) trackEvent('timer_start', { label: subject, seconds: next });
+    setIsActive(resume);
+  };
+  const clearTimer = () => {
+    setIsActive(false);
+    setSeconds(timerMode === 'countdown' ? targetMinutes * 60 : 0);
+    setElapsedSecondsCount(0);
+    setSubject('');
+    setTrimmed(0);
+    guard.clear();
+    sessionStartRef.current = null;
+  };
+
+  // 計測の状態を端末に残す（何もしていないときは消す）
+  useEffect(() => {
+    saveTimer(
+      'simple',
+      elapsedSecondsCount === 0 && !isActive && !guard.away
+        ? null
+        : {
+            uid: user?.uid ?? null,
+            seconds: elapsedSecondsCount,
+            active: isActive,
+            mode: timerMode,
+            target: targetMinutes,
+            subject,
+            runSeconds: 0,
+            bestRun: 0,
+            sessionStart: sessionStartRef.current,
+            confirmed: guard.confirmed,
+            away: guard.away,
+            trimmed
+          }
+    );
+  }, [elapsedSecondsCount, isActive, timerMode, targetMinutes, subject, guard.confirmed, guard.away, trimmed, user]);
+
+  // 前に止めたまま記録していない時間があれば知らせる
+  useEffect(() => {
+    if (restored && !restored.active && !restored.finished && !restored.away && restored.seconds >= 60) {
+      showAlert({ title: '記録していない時間があります', message: `${restored.subject}　${minutesText(restored.seconds)}\n「学習時間を保存する」を押すと記録できます。` });
+    }
+  }, [restored]);
+
   // LocalStorage からデータ読み込み
   useEffect(() => {
     const logKey = 'simple_study_logs';
@@ -214,6 +283,11 @@ export const SimpleApp: React.FC<SimpleAppProps> = ({
 
   // ログアウト処理
   const handleLogout = async () => {
+    if (isActive) {
+      showAlert('計測中はログアウトできません。一度一時停止してください。');
+      return;
+    }
+    if (!(await showConfirm('ログアウトしますか？', { okLabel: 'ログアウト' }))) return;
     try {
       await signOut(auth);
       showAlert('ログアウトしました');
@@ -224,6 +298,10 @@ export const SimpleApp: React.FC<SimpleAppProps> = ({
 
   // スタート画面に戻る（モード再選択）
   const handleResetModeCall = () => {
+    if (isActive) {
+      showAlert('計測中はモードを変更できません。一度一時停止してください。');
+      return;
+    }
     if (onResetMode) {
       onResetMode();
     } else {
@@ -261,23 +339,22 @@ export const SimpleApp: React.FC<SimpleAppProps> = ({
     setLogs(updatedLogs);
     localStorage.setItem(logKey, JSON.stringify(updatedLogs));
 
+    // 通信を待つ間にもう一度押して二重に記録しないよう、先に計測を片づける
+    const startedAtMs = sessionStartRef.current;
+    clearTimer();
+    setMemo('');
+    showAlert({ message: `学習ログを保存しました（${formatTimeDetail(recordSeconds)}）`, onShow: () => void playSe('se_record') });
+
     await saveResearchLog({
       mode: 'simple',
       uid: user?.uid,
       subject: finalSubject,
       durationSeconds: recordSeconds,
-      startedAtMs: sessionStartRef.current,
+      startedAtMs,
       memo,
-      timerType: timerMode
+      timerType: timerMode,
+      trimmedSeconds: trimmed
     });
-    sessionStartRef.current = null;
-
-    setIsActive(false);
-    setSeconds(timerMode === 'countdown' ? targetMinutes * 60 : 0);
-    setElapsedSecondsCount(0);
-    setMemo('');
-    setSubject('');
-    showAlert({ message: `学習ログを保存しました（${formatTimeDetail(recordSeconds)}）`, onShow: () => void playSe('se_record') });
   };
 
   // フォーマット関数
@@ -298,10 +375,21 @@ export const SimpleApp: React.FC<SimpleAppProps> = ({
     return `${mins}分${secs}秒`;
   };
 
+  useTimerTitle(isActive, formatTime(seconds));
+
   const totalSecondsAll = logs.reduce((acc, log) => {
     const secs = log.durationSeconds ?? ((log.durationMinutes || 0) * 60);
     return acc + (isNaN(secs) ? 0 : secs);
   }, 0);
+
+  // はじめての人への案内（記録がまだない人には自動で出す）
+  const { tour: guideTour, start: startGuide } = useGuide({
+    mode: 'simple',
+    theme: 'light',
+    uid: user?.uid ?? null,
+    isNew: !restored && !localStorage.getItem('simple_study_logs'),
+    onTab: () => setActiveTab('timer')
+  });
 
   // カレンダー計算
   const getDaysInMonth = (year: number, month: number) => new Date(year, month + 1, 0).getDate();
@@ -328,6 +416,10 @@ export const SimpleApp: React.FC<SimpleAppProps> = ({
       
       <main className="max-w-md md:max-w-5xl mx-auto p-4 md:px-6 space-y-6 pt-4">
 
+        {activeTab !== 'timer' && (isActive || elapsedSecondsCount >= 60) && (
+          <RunningBar theme="light" subject={subject} time={formatTime(seconds)} active={isActive} onOpen={() => setActiveTab('timer')} />
+        )}
+
         {/* ===== TAB 1: タイマー ===== */}
         {activeTab === 'timer' && (
           <div className="space-y-6 md:max-w-2xl md:mx-auto">
@@ -335,7 +427,7 @@ export const SimpleApp: React.FC<SimpleAppProps> = ({
               
               {/* 加算 vs 減算 切替 */}
               <div className="flex justify-center pt-2">
-                <div className="bg-gray-100 p-1 rounded-2xl flex gap-1 border border-gray-200">
+                <div data-guide="mode" className="bg-gray-100 p-1 rounded-2xl flex gap-1 border border-gray-200">
                   <button
                     onClick={() => handleSwitchTimerMode('countup')}
                     className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1 ${
@@ -374,11 +466,14 @@ export const SimpleApp: React.FC<SimpleAppProps> = ({
                 </div>
               )}
 
-              {timerMode === 'countdown' && <AlarmSettings theme="light" />}
+              <div className="flex justify-center gap-2">
+                <AlarmSettings theme="light" />
+                <HelpButton theme="light" mode="simple" onTour={startGuide} />
+              </div>
 
               {/* 科目選択 */}
               <div className="space-y-2 pt-2">
-                <div className="flex justify-center flex-wrap gap-1.5">
+                <div data-guide="subject" className="flex justify-center flex-wrap gap-1.5">
                   {['国語', '数学', '英語', '理科', '社会', 'その他'].map((sub) => (
                     <button
                       key={sub}
@@ -409,7 +504,7 @@ export const SimpleApp: React.FC<SimpleAppProps> = ({
               </div>
 
               {/* 操作ボタン */}
-              <div className="flex gap-3">
+              <div data-guide="start" className="flex gap-3">
                 <button
                   onClick={() => {
                     if (!isActive) prepareAlarm(); // 終わったときに音を出せるようにしておく
@@ -423,17 +518,15 @@ export const SimpleApp: React.FC<SimpleAppProps> = ({
                   }`}
                 >
                   {isActive ? <Pause size={20} /> : <Play size={20} />}
-                  {isActive ? '一時停止' : !subject ? '教科を選んでください' : '計測開始'}
+                  {isActive ? '一時停止' : !subject ? '教科を選んでください' : elapsedSecondsCount > 0 ? '計測を再開' : '計測開始'}
                 </button>
                 
                 <button
-                  onClick={() => {
+                  onClick={async () => {
+                    // 1分以上計測していたら、まちがえて消さないように確かめる
+                    if (elapsedSecondsCount >= 60 && !(await showConfirm(`記録しないで、計測した ${minutesText(elapsedSecondsCount)} を消しますか？`, { okLabel: '消す', danger: true }))) return;
                     if (elapsedSecondsCount > 0) trackEvent('timer_reset', { label: subject, seconds: elapsedSecondsCount });
-                    setIsActive(false);
-                    setSeconds(timerMode === 'countdown' ? targetMinutes * 60 : 0);
-                    setElapsedSecondsCount(0);
-                    setSubject('');
-                    sessionStartRef.current = null;
+                    clearTimer();
                   }}
                   className="p-4 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded-2xl transition"
                   title="リセット"
@@ -457,6 +550,11 @@ export const SimpleApp: React.FC<SimpleAppProps> = ({
                   >
                     学習時間を保存する
                   </button>
+                  {elapsedSecondsCount >= 60 && (
+                    <button onClick={() => setTrimOpen(true)} className="w-full py-2 text-xs font-bold text-gray-600 underline underline-offset-4">
+                      止め忘れていた？ 時間を短くする
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -720,6 +818,13 @@ export const SimpleApp: React.FC<SimpleAppProps> = ({
                 <Settings size={18} /> アプリ設定・検証
               </h2>
 
+              <HelpButton
+                theme="light"
+                mode="simple"
+                onTour={startGuide}
+                className="w-full py-3 bg-gray-100 hover:bg-gray-200 text-gray-800 font-bold rounded-2xl transition text-xs flex items-center justify-center gap-2 border border-gray-200"
+              />
+
               {/* モード切替（スタート画面へ戻る）ボタン */}
               <button
                 onClick={handleResetModeCall}
@@ -753,7 +858,7 @@ export const SimpleApp: React.FC<SimpleAppProps> = ({
 
       {/* 下部5タブバー */}
       <nav className="fixed bottom-0 left-0 right-0 bg-white/90 backdrop-blur-md border-t border-gray-200 py-2 px-4 z-30">
-        <div className="max-w-md md:max-w-2xl mx-auto flex items-stretch [&>button+button]:border-l [&>button+button]:border-gray-200">
+        <div data-guide="tabs" className="max-w-md md:max-w-2xl mx-auto flex items-stretch [&>button+button]:border-l [&>button+button]:border-gray-200">
           <button
             onClick={() => setActiveTab('timer')}
             className={`flex-1 min-w-0 flex flex-col items-center gap-1 transition whitespace-nowrap ${activeTab === 'timer' ? 'text-gray-900 font-bold' : 'text-gray-400'}`}
@@ -799,6 +904,34 @@ export const SimpleApp: React.FC<SimpleAppProps> = ({
       {timerFinished && (
         <TimerFinishDialog theme="light" subject={subject} minutes={targetMinutes} onClose={() => setTimerFinished(false)} />
       )}
+      <TimerGuardDialogs
+        theme="light"
+        guard={guard}
+        seconds={elapsedSecondsCount}
+        subject={subject}
+        onPause={() => {
+          trackEvent('timer_pause', { label: subject, seconds: elapsedSecondsCount });
+          setIsActive(false);
+          setActiveTab('timer');
+          setTrimOpen(true);
+        }}
+        onFix={(next, full, resume) => {
+          fixTime(next, full, resume);
+          setActiveTab('timer');
+        }}
+      />
+      {trimOpen && (
+        <TrimTimeDialog
+          theme="light"
+          seconds={elapsedSecondsCount}
+          onClose={() => setTrimOpen(false)}
+          onFix={(next) => {
+            fixTime(next, elapsedSecondsCount, false);
+            setTrimOpen(false);
+          }}
+        />
+      )}
+      {guideTour}
 
     </div>
   );

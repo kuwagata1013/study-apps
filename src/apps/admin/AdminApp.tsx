@@ -67,14 +67,14 @@ export const AdminApp: React.FC<AdminAppProps> = ({ onExitAdmin }) => {
   return (
     <div className="min-h-screen bg-neutral-900 text-neutral-100 pb-12 antialiased">
       <header className="bg-black border-b border-sky-900/50 sticky top-0 z-30 shadow-md">
-        <div className="max-w-3xl mx-auto px-4 pt-3 flex justify-between items-center gap-3">
+        <div className="max-w-6xl mx-auto px-4 pt-3 flex justify-between items-center gap-3">
           <div className="flex items-center gap-2 min-w-0">
             <div className="p-2 bg-sky-600 rounded-xl text-white shrink-0">
               <Shield size={18} />
             </div>
             <div className="min-w-0">
               <h1 className="text-base font-bold text-white truncate">管理画面</h1>
-              <p className="text-[10px] text-neutral-400 truncate">研究データ・参加者・お問い合わせの管理</p>
+              <p className="text-xs text-neutral-400 truncate">研究データ・参加者・お問い合わせの管理</p>
             </div>
           </div>
           <button
@@ -85,13 +85,13 @@ export const AdminApp: React.FC<AdminAppProps> = ({ onExitAdmin }) => {
           </button>
         </div>
         {/* タブ（スマホでは横にスクロール） */}
-        <nav className="max-w-3xl mx-auto px-1 mt-2 grid grid-cols-5" aria-label="管理画面のメニュー">
+        <nav className="max-w-6xl mx-auto px-1 mt-2 grid grid-cols-5" aria-label="管理画面のメニュー">
           {TABS.map((t) => (
             <button
               key={t.id}
               onClick={() => selectTab(t.id)}
               aria-current={tab === t.id ? 'page' : undefined}
-              className={`relative min-w-0 flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-1 py-2 text-[10px] sm:text-xs font-bold border-b-2 transition whitespace-nowrap ${
+              className={`relative min-w-0 flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-1 py-2.5 text-[11px] sm:text-sm font-bold border-b-2 transition whitespace-nowrap ${
                 tab === t.id ? 'border-sky-500 text-white' : 'border-transparent text-neutral-400 hover:text-white'
               }`}
             >
@@ -107,7 +107,7 @@ export const AdminApp: React.FC<AdminAppProps> = ({ onExitAdmin }) => {
         </nav>
       </header>
 
-      <main className="max-w-3xl mx-auto p-4 space-y-6 pt-6">
+      <main className={`${tab === 'research' ? 'max-w-6xl' : 'max-w-3xl'} mx-auto p-4 space-y-6 pt-6`}>
         {tab === 'research' && <ResearchDataPanel />}
 
         {tab === 'participants' && (

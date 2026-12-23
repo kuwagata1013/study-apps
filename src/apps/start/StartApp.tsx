@@ -13,6 +13,7 @@ import { claimPlayerName, MAX_NAME_LENGTH, normalizeName } from '../../lib/playe
 import { loginAsDemoAdmin, loginAsDemoStudent } from '../../offline/demoLogin';
 import { getIssuedId, loginWithParticipantId, participantIdFromEmail, type LoginError } from '../../lib/participantAuth';
 import { showAlert, showConfirm } from '../../lib/dialog';
+import { StartGuide } from '../../components/Guide';
 
 const LOGIN_ERROR_TEXT: Record<LoginError, string> = {
   wrong: '参加者IDかパスワードがちがいます',
@@ -245,11 +246,14 @@ export const StartApp: React.FC<StartAppProps> = ({
           <p className="text-xs text-gray-500 font-medium">
             集中と習慣化のための学習記録プラットフォーム
           </p>
+          <div className="pt-2">
+            <StartGuide />
+          </div>
         </div>
 
         {/* STEP 1: アカウント確認 */}
         <div className="bg-white rounded-3xl p-6 shadow-sm border border-gray-100 space-y-4 text-center">
-          <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">
+          <span className="text-sm font-bold text-gray-700">
             STEP 1: ログイン
           </span>
 
@@ -382,7 +386,7 @@ export const StartApp: React.FC<StartAppProps> = ({
         {showNameStep && (
           <div className="bg-white rounded-3xl p-6 shadow-sm border border-gray-100 space-y-3">
             <div className="text-center">
-              <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">
+              <span className="text-sm font-bold text-gray-700">
                 STEP 2: {editingName ? 'プレイヤー名を変更' : 'プレイヤー名を決める'}
               </span>
             </div>
@@ -452,7 +456,7 @@ export const StartApp: React.FC<StartAppProps> = ({
         {showPidStep && (
           <div className="bg-white rounded-3xl p-6 shadow-sm border border-gray-100 space-y-3">
             <div className="text-center">
-              <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">STEP {pidStep}: 参加者IDを入力</span>
+              <span className="text-sm font-bold text-gray-700">STEP {pidStep}: 参加者IDを入力</span>
             </div>
             <label className="block">
               <span className="flex items-center gap-1.5 text-xs font-bold text-gray-700 mb-1.5">
@@ -489,7 +493,7 @@ export const StartApp: React.FC<StartAppProps> = ({
         {/* モード選択エリア */}
         <div className="bg-white rounded-3xl p-6 shadow-sm border border-gray-100 space-y-4">
           <div className="text-center">
-            <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">
+            <span className="text-sm font-bold text-gray-700">
               STEP {modeStep}: モードを選択して開始
             </span>
           </div>

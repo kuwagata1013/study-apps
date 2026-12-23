@@ -47,52 +47,52 @@ const beam = (min: number, max: number) => ({ kind: 'attack', min, max, style: '
 
 export const ENEMIES: EnemyDef[] = [
   {
-    id: 'baby', name: 'ちびカタツムリ', note: '数は打つが、一発は軽い', tier: 1, hp: 42, stagger: 18, character: 'snail', hue: 60, scale: 0.72,
+    id: 'baby', name: 'ちびカタツムリ', note: '数は打つが、一発は軽い', tier: 1, hp: 34, stagger: 14, character: 'snail', hue: 60, scale: 0.72,
     moves: [
-      { name: 'とびつき', acts: [ram(4, 7), ram(4, 7)] },
-      { name: '体当たり', acts: [ram(8, 12)] },
-      { name: 'からにこもる', acts: [{ kind: 'block', n: 8 }, ram(4, 7)] }
+      { name: 'とびつき', acts: [ram(4, 8), ram(4, 8)] },
+      { name: '体当たり', acts: [ram(9, 13)] },
+      { name: 'からにこもる', acts: [{ kind: 'block', n: 8 }, ram(4, 8)] }
     ],
     rage: []
   },
   {
-    id: 'drowsy', name: 'うとうとカタツムリ', note: '眠気をさそって手札をじゃまする', tier: 1, hp: 46, stagger: 20, character: 'snail', hue: 220, scale: 0.78,
+    id: 'drowsy', name: 'うとうとカタツムリ', note: '眠気をさそって手札をじゃまする', tier: 1, hp: 37, stagger: 16, character: 'snail', hue: 220, scale: 0.78,
     moves: [
-      { name: 'あくび', acts: [{ kind: 'sleepy', n: 1 }, ram(5, 8)] },
-      { name: '寝返り', acts: [ram(9, 13)] },
-      { name: '寝ぼけ体当たり', acts: [ram(5, 7), ram(5, 7)] }
+      { name: 'あくび', acts: [{ kind: 'sleepy', n: 1 }, ram(6, 9)] },
+      { name: '寝返り', acts: [ram(10, 14)] },
+      { name: '寝ぼけ体当たり', acts: [ram(6, 8), ram(6, 8)] }
     ],
     rage: []
   },
   {
-    id: 'spiky', name: 'いらいらカタツムリ', note: 'ほうっておくと怒りがたまる', tier: 2, hp: 68, stagger: 27, character: 'snail', hue: 290, scale: 0.88,
+    id: 'spiky', name: 'いらいらカタツムリ', note: 'ほうっておくと怒りがたまる', tier: 2, hp: 54, stagger: 22, character: 'snail', hue: 290, scale: 0.88,
     moves: [
-      { name: 'いらいら', acts: [{ kind: 'power', n: 2 }, ram(6, 9)] },
-      { name: '連続体当たり', acts: [ram(5, 8), ram(5, 8)] },
-      { name: '八つ当たり', acts: [ram(11, 16)] }
+      { name: 'いらいら', acts: [{ kind: 'power', n: 2 }, ram(7, 10)] },
+      { name: '連続体当たり', acts: [ram(6, 9), ram(6, 9)] },
+      { name: '八つ当たり', acts: [ram(12, 18)] }
     ],
     rage: []
   },
   {
-    id: 'armored', name: 'がんこなカタツムリ', note: '固い殻と、ためてからの一撃', tier: 2, hp: 64, stagger: 30, character: 'snail', hue: 150, scale: 0.92,
+    id: 'armored', name: 'がんこなカタツムリ', note: '固い殻と、ためてからの一撃', tier: 2, hp: 51, stagger: 24, character: 'snail', hue: 150, scale: 0.92,
     moves: [
-      { name: '殻を固める', acts: [{ kind: 'block', n: 12 }, ram(7, 11)] },
-      { name: '力をためる', acts: [{ kind: 'charge' }, ram(4, 7)] },
-      { name: 'がんこビーム', acts: [beam(16, 22)] }
+      { name: '殻を固める', acts: [{ kind: 'block', n: 12 }, ram(8, 12)] },
+      { name: '力をためる', acts: [{ kind: 'charge' }, ram(4, 8)] },
+      { name: 'がんこビーム', acts: [beam(18, 24)] }
     ],
     rage: []
   },
   {
-    id: 'boss', name: '大カタツムリ', note: '体力が半分を切ると本気を出す', tier: 3, hp: 108, stagger: 38, character: 'snail', hue: 0, scale: 1,
+    id: 'boss', name: '大カタツムリ', note: '体力が半分を切ると本気を出す', tier: 3, hp: 86, stagger: 30, character: 'snail', hue: 0, scale: 1,
     moves: [
-      { name: 'のしかかり', acts: [ram(7, 11), ram(6, 9)] },
-      { name: 'のろい', acts: [{ kind: 'sleepy', n: 1 }, { kind: 'charge' }, ram(6, 10)] },
-      { name: '大ビーム', acts: [beam(17, 24)] }
+      { name: 'のしかかり', acts: [ram(8, 12), ram(7, 10)] },
+      { name: 'のろい', acts: [{ kind: 'sleepy', n: 1 }, { kind: 'charge' }, ram(7, 11)] },
+      { name: '大ビーム', acts: [beam(19, 26)] }
     ],
     rage: [
-      { name: '本気の体当たり', acts: [ram(6, 10), ram(6, 10), ram(6, 10)] },
-      { name: '光をためる', acts: [{ kind: 'charge' }, { kind: 'block', n: 10 }, ram(8, 12)] },
-      { name: '極太ビーム', acts: [beam(21, 29)] }
+      { name: '本気の体当たり', acts: [ram(7, 11), ram(7, 11), ram(7, 11)] },
+      { name: '光をためる', acts: [{ kind: 'charge' }, { kind: 'block', n: 10 }, ram(9, 13)] },
+      { name: '極太ビーム', acts: [beam(23, 32)] }
     ]
   }
 ];

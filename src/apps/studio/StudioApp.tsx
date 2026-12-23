@@ -11,7 +11,7 @@ import { MotionTab } from './MotionTab';
 import { CardTab } from './CardTab';
 import { EnemyTab } from './EnemyTab';
 import { exportProject, loadProject, readProject, saveProject } from './store';
-import { LibraryScene } from '../gamified/cards/LibraryScene';
+import { FieldScene } from '../gamified/cards/FieldScene';
 import { B } from './ui';
 import './studio.css';
 
@@ -98,7 +98,7 @@ export const StudioApp: React.FC<{ onExit: () => void }> = ({ onExit }) => {
   return (
     <div className="gs-root">
       <header className="gs-head">
-        <LibraryScene floor={0} />
+        <FieldScene floor={0} />
         <div className="gs-wrap">
           <div className="mr-auto">
             <h1>ゲーム工房</h1>

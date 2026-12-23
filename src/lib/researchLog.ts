@@ -18,6 +18,8 @@ export interface ResearchLogInput {
   memo?: string;
   // シンプル版のみ: 加算（countup）/ 減算（countdown）
   timerType?: 'countup' | 'countdown';
+  // 止め忘れとして本人が引いた秒数（引いていなければ付けない）
+  trimmedSeconds?: number;
   // ゲーム版のみ: 保存時点のレベルと、この記録で得たEXP
   level?: number;
   expGained?: number;
@@ -55,6 +57,7 @@ export const saveResearchLog = async (input: ResearchLogInput) => {
     createdAt: serverTimestamp()
   };
   if (input.timerType) data.timerType = input.timerType;
+  if (input.trimmedSeconds) data.trimmedSeconds = Math.min(864000, Math.max(0, Math.round(input.trimmedSeconds)));
   // Firestore ルールは整数のみ受け付けるため、数値でない値は送らない
   if (input.level !== undefined && Number.isFinite(input.level)) data.level = Math.max(1, Math.round(input.level));
   if (input.expGained !== undefined && Number.isFinite(input.expGained)) data.expGained = Math.max(0, Math.round(input.expGained));

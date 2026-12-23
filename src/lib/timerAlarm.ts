@@ -245,6 +245,16 @@ export const fireAlarm = (subject: string, minutes: number) => {
   }
 };
 
+// 止め忘れの確認（加算で長く続いたとき）。短く鳴らし、別の画面を見ていれば通知も出す
+export const fireCheck = (subject: string) => {
+  stopAlarm();
+  ring(PATTERN_SECONDS * 4 * 1000);
+  if (settings.sound) navigator.vibrate?.([400, 200, 400, 200, 400]);
+  if (settings.notify && (document.hidden || !document.hasFocus())) {
+    void showNotification('まだ勉強していますか？', `${subject}のタイマーが動いています。終わっていたら止めてください。`);
+  }
+};
+
 // ===== 画面を消さない =====
 export const useKeepAwake = (active: boolean) => {
   const on = useAlarmSettings().keepAwake && active;

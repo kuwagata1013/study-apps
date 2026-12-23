@@ -3,7 +3,7 @@ import { Bell } from 'lucide-react';
 import DialogFrame, { DIALOG_STYLES } from './DialogFrame';
 import { enableNotify, notifySupported, setAlarmSettings, stopAlarm, testAlarm, testNotify, useAlarmSettings } from '../lib/timerAlarm';
 
-// 減算タイマーの音と通知の設定（開くボタンとポップアップ。両モード共通）
+// タイマーの音と通知の設定（開くボタンとポップアップ。両モード共通）
 const AlarmSettings: React.FC<{ theme: 'game' | 'light' }> = ({ theme }) => {
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState('');
@@ -32,14 +32,14 @@ const AlarmSettings: React.FC<{ theme: 'game' | 'light' }> = ({ theme }) => {
     <>
       <button
         onClick={() => setOpen(true)}
-        className={`mx-auto flex items-center gap-1 px-2 py-1 text-[11px] font-bold ${theme === 'game' ? 'text-[#fdd69f]/80 hover:text-[#fdd69f]' : 'text-gray-500 hover:text-gray-800'}`}
+        className={`flex items-center gap-1 px-2 py-1.5 text-xs font-bold ${theme === 'game' ? 'text-[#fdd69f]/80 hover:text-[#fdd69f]' : 'text-gray-500 hover:text-gray-800'}`}
       >
         <Bell size={13} /> 音と通知の設定
       </button>
       {open && (
         <DialogFrame theme={theme} labelledBy="alarm-settings-title" wide onCancel={close}>
           <h2 id="alarm-settings-title" className="text-base font-black">
-            タイマー終了の音と通知
+            タイマーの音と通知
           </h2>
           <div className="mt-4 space-y-3 text-left">
             <div className={`p-4 space-y-3 ${s.box}`}>
@@ -70,7 +70,7 @@ const AlarmSettings: React.FC<{ theme: 'game' | 'light' }> = ({ theme }) => {
               </label>
               <p className={`text-xs ${s.sub}`}>
                 {supported
-                  ? 'ほかのタブやアプリを見ているときに、終わったことを通知します。'
+                  ? 'ほかのタブやアプリを見ているときに、減算が終わったことと、止め忘れの確認を通知します。'
                   : isIos
                     ? 'iPhone・iPad では、共有ボタンから「ホーム画面に追加」して、そこから開くと使えます。'
                     : 'このブラウザや開き方では通知を使えません。'}

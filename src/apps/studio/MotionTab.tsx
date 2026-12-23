@@ -2,7 +2,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ActorView, type ActorHandle } from '../gamified/cards/ActorView';
 import { FX, MOTION_PRESETS, MOTIONS, motionOf, POSES, step, type MotionName, type Step } from '../gamified/cards/characters';
-import { LibraryScene } from '../gamified/cards/LibraryScene';
+import { FieldScene } from '../gamified/cards/FieldScene';
 import { characterOf, type GameData } from '../gamified/cards/gameData';
 import { B, Check, cls, Select, Slide } from './ui';
 import '../gamified/BattleScene.css';
@@ -76,7 +76,7 @@ export const MotionTab: React.FC<{ game: GameData; sel: string; onSel: (id: stri
       <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
         <div className="min-w-0 space-y-3">
           <div className="cb-stage gs-stage aspect-[8/5]">
-            <LibraryScene floor={0} />
+            <FieldScene floor={0} />
             <ActorView key={foe.id} ref={other} character={foe} side={isHero ? 'right' : 'left'} at={isHero ? 72 : 19} />
             <ActorView key={`me${c.id}`} ref={me} character={c} side={isHero ? 'left' : 'right'} at={isHero ? 19 : 72} still={playing ? null : cur} />
           </div>
