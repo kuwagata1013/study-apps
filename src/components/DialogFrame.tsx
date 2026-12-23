@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import type { DialogTheme } from '../lib/dialog';
 
-// ポップアップの見た目（シンプル版・スタート画面／ゲーム版／管理画面）
+// ポップアップの見た目（シンプル版・スタート画面／ゲーム版／ゲーム工房／管理画面）
 export const DIALOG_STYLES = {
   game: {
     panel: 'bg-[#312117] border-2 border-[#fdd69f]/60 rounded-xl text-white',
@@ -13,6 +13,17 @@ export const DIALOG_STYLES = {
     ok: 'bg-[#fdd69f] hover:bg-[#ffe3b8] text-[#312117] rounded-md',
     danger: 'bg-red-800 hover:bg-red-700 text-white rounded-md',
     cancel: 'border border-[#fdd69f]/35 text-[#fdd69f] hover:bg-[#fdd69f]/10 rounded-md'
+  },
+  library: {
+    panel: "bg-[#1b0f0b] border border-[#a8854a] text-[#dccca4] font-semibold font-['Hiragino_Mincho_ProN','Yu_Mincho',YuMincho,'BIZ_UDPMincho','Noto_Serif_JP',serif]",
+    icon: 'bg-[#3b1512] border border-[#a8854a] text-[#f0d592]',
+    box: 'bg-[#0b0605] border border-[#a8854a]/45',
+    sub: 'text-[#bba881]',
+    accent: 'text-[#f0d592]',
+    input: 'bg-[#0b0605] border border-[#a8854a]/60 text-[#fff3d6]',
+    ok: 'bg-[#e2c37c] hover:bg-[#f6e0a6] text-[#2a1408]',
+    danger: 'bg-[#8b1d13] hover:bg-[#a92a1d] text-[#fff3d6]',
+    cancel: 'border border-[#a8854a]/60 text-[#f0d592] hover:bg-[#f0d592]/10'
   },
   light: {
     panel: 'bg-white border border-gray-100 rounded-3xl text-gray-900',

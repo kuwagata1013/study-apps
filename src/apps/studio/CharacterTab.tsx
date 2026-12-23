@@ -1,6 +1,5 @@
 // ゲーム工房「キャラ」：絵や動画を入れる → 背景を消してドット絵にする → ポーズに割り当てる → 手直し
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Eraser, ImagePlus, PaintBucket, Loader2, Pencil, Pipette, Plus, Trash2, Undo2, Video } from 'lucide-react';
 import { POSES, SNAIL, type Character, type PoseName } from '../gamified/cards/characters';
 import type { GameData } from '../gamified/cards/gameData';
 import { showAlert, showConfirm } from '../../lib/dialog';
@@ -109,35 +108,34 @@ const Importer: React.FC<{ target: Character | null; onDone: (sheet: Sheet, mode
   return (
     <div className="space-y-4">
       <label
-        className="flex cursor-pointer flex-col items-center gap-1 rounded-2xl border-2 border-dashed border-neutral-600 bg-neutral-900 p-6 text-center hover:border-sky-500"
+        className="gs-drop"
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           e.preventDefault();
           void addFiles([...e.dataTransfer.files]);
         }}
       >
-        <span className="flex gap-2 text-sky-400"><ImagePlus size={24} /><Video size={24} /></span>
-        <span className="text-sm font-bold">絵か動画を選ぶ（ここに落としてもOK）</span>
-        <span className="text-[11px] text-neutral-400">ふつうのイラスト・手描きの写真・ドット絵・動画。何枚でも一度に入れられます。端末の中だけで処理します</span>
+        <b>絵か動画を選ぶ</b>
+        <span className="gs-dim">ここに落としても入ります。ふつうのイラスト、手描きの写真、ドット絵、動画のどれでも、何枚でも一度に。端末の中だけで処理します</span>
         <input type="file" accept="image/*,video/*" multiple className="sr-only" onChange={(e) => { void addFiles([...(e.target.files ?? [])]); e.target.value = ''; }} />
       </label>
 
       {video && (
         <div className={`${cls.panel} space-y-3`}>
-          <p className="text-xs font-bold text-neutral-300">使うコマをクリック（{raws.length} コマ選択中）{busy && <span className="ml-2 text-sky-400"><Loader2 size={12} className="inline animate-spin" /> {busy}</span>}</p>
+          <p className="gs-dim">使うコマをクリック（{raws.length} コマ選択中）{busy && <span className="ml-2 text-[#f0d592]">{busy}</span>}</p>
           <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
             {thumbs.map((t) => (
-              <button key={t.t} type="button" disabled={!!busy} onClick={() => void grab(t.t)} className="relative overflow-hidden rounded border border-neutral-700 hover:border-sky-400">
+              <button key={t.t} type="button" disabled={!!busy} onClick={() => void grab(t.t)} className="gs-thumb">
                 <img src={t.url} alt={`${t.t.toFixed(1)}秒のコマ`} className="w-full" />
-                <span className="absolute bottom-0 right-0 bg-black/70 px-1 text-[10px]">{t.t.toFixed(1)}秒</span>
+                <span className="absolute bottom-0 right-0 bg-black/70 px-1 text-[13px]">{t.t.toFixed(1)}秒</span>
               </button>
             ))}
           </div>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-            <video ref={videoRef} src={video.url} muted playsInline preload="auto" onLoadedData={() => void onVideoReady()} onError={() => void showAlert('この動画は、このブラウザでは開けませんでした（MP4 をおすすめします）')} className="w-full max-w-[280px] rounded border border-neutral-700" />
+            <video ref={videoRef} src={video.url} muted playsInline preload="auto" onLoadedData={() => void onVideoReady()} onError={() => void showAlert('この動画は、このブラウザでは開けませんでした（MP4 をおすすめします）')} className="w-full max-w-[280px] border border-[#a8854a]/45" />
             <div className="flex-1 space-y-2">
               <Slide label="こまかく探す" unit="秒" value={time} min={0} max={dur || 1} step={0.04} onChange={(t) => { setTime(t); if (videoRef.current) videoRef.current.currentTime = t; }} />
-              <B k="main" disabled={!!busy} onClick={() => void grab(time)}><Plus size={14} /> このコマを使う</B>
+              <B k="main" disabled={!!busy} onClick={() => void grab(time)}>このコマを使う</B>
             </div>
           </div>
         </div>
@@ -157,19 +155,19 @@ const Importer: React.FC<{ target: Character | null; onDone: (sheet: Sheet, mode
           <div className={`${cls.panel} space-y-3`}>
             {sheet ? (
               <>
-                <p className="text-xs font-bold text-neutral-300">できあがり（1コマ {sheet.frames[0].width}×{sheet.frames[0].height} ドット）</p>
+                <p className="gs-dim">できあがり（1コマ {sheet.frames[0].width}×{sheet.frames[0].height} ドット）</p>
                 <div className="grid grid-cols-2 gap-2 xl:grid-cols-3">
                   {raws.map((r, i) => ({ r, i, f: sheet.frames[sheet.ids?.indexOf(r.id) ?? i] })).map(({ r, i, f }) => (
-                    <div key={r.id} className="space-y-1.5 rounded-lg border border-neutral-800 p-1.5">
-                      <div className="flex h-[150px] items-end justify-center rounded" style={checker}>
-                        {f ? <FrameView data={f} className="max-h-full max-w-full" style={{ height: 150, width: 'auto', objectFit: 'contain' }} /> : <p className="self-center text-[11px] text-neutral-300">何も残っていません</p>}
+                    <div key={r.id} className="space-y-1.5 gs-row">
+                      <div className="flex h-[150px] items-end justify-center" style={checker}>
+                        {f ? <FrameView data={f} className="max-h-full max-w-full" style={{ height: 150, width: 'auto', objectFit: 'contain' }} /> : <p className="self-center gs-dim">何も残っていません</p>}
                       </div>
-                      <div className="flex items-center justify-between text-[10px] text-neutral-400">
+                      <div className="flex items-center justify-between gs-dim">
                         <span className="truncate">{i + 1}. {r.label}</span>
-                        <button type="button" onClick={() => setRaws((x) => x.filter((y) => y.id !== r.id))} className="p-1 text-red-300" aria-label={`${i + 1}コマ目を外す`}><Trash2 size={13} /></button>
+                        <button type="button" onClick={() => setRaws((x) => x.filter((y) => y.id !== r.id))} className="px-1 py-1.5 text-[#ffa58d] underline underline-offset-4" aria-label={`${i + 1}コマ目を外す`}>外す</button>
                       </div>
                       {raws.length > 1 && (
-                        <details className="text-[11px] text-neutral-400">
+                        <details className="gs-dim">
                           <summary className="cursor-pointer">位置・大きさを直す</summary>
                           <Slide label="左右" value={r.dx} min={-30} max={30} onChange={(dx) => patch(r.id, { dx })} />
                           <Slide label="上下" value={r.dy} min={-30} max={30} onChange={(dy) => patch(r.id, { dy })} />
@@ -179,8 +177,8 @@ const Importer: React.FC<{ target: Character | null; onDone: (sheet: Sheet, mode
                     </div>
                   ))}
                 </div>
-                <p className="text-[11px] text-neutral-400">足の間の白や影が残っても大丈夫。キャラにした後、「ドットを手直しする」の「まとめて消す」で1回押せば消えます。</p>
-                <div className="flex flex-wrap items-end gap-2 border-t border-neutral-800 pt-3">
+                <p className="gs-dim">足の間の白や影が残っても大丈夫。キャラにした後、「ドットを手直しする」の「まとめて消す」で1回押せば消えます。</p>
+                <div className="flex flex-wrap items-end gap-2 border-t border-[#a8854a]/45 pt-3">
                   <div className="w-44"><Text label="キャラの名前" value={name} max={20} onChange={setName} /></div>
                   <B k="main" onClick={() => onDone(sheet, 'new', name)}>新しいキャラにする</B>
                   {target && <B onClick={() => onDone(sheet, 'add', name)}>「{target.name}」にコマを足す</B>}
@@ -188,7 +186,7 @@ const Importer: React.FC<{ target: Character | null; onDone: (sheet: Sheet, mode
                 </div>
               </>
             ) : (
-              <p className="py-10 text-center text-xs text-neutral-400">{busy || '何も残っていません。「消す強さ」を下げるか、背景の消し方を変えてみてください'}</p>
+              <p className="py-10 text-center gs-dim">{busy || '何も残っていません。「消す強さ」を下げるか、背景の消し方を変えてみてください'}</p>
             )}
           </div>
         </div>
@@ -236,16 +234,16 @@ const PixelEditor: React.FC<{ c: Character; frames: ImageData[]; index: number; 
   return (
     <div className={`${cls.panel} space-y-3`}>
       <div className="flex flex-wrap items-center gap-2">
-        <B k={tool === 'area' ? 'main' : 'sub'} aria-pressed={tool === 'area'} onClick={() => setTool('area')}><PaintBucket size={14} /> まとめて消す</B>
-        <B k={tool === 'erase' ? 'main' : 'sub'} aria-pressed={tool === 'erase'} onClick={() => setTool('erase')}><Eraser size={14} /> 消しゴム</B>
-        <B k={tool === 'pen' ? 'main' : 'sub'} aria-pressed={tool === 'pen'} onClick={() => setTool('pen')}><Pencil size={14} /> ペン</B>
-        <B k={tool === 'pick' ? 'main' : 'sub'} aria-pressed={tool === 'pick'} onClick={() => setTool('pick')}><Pipette size={14} /> 絵から色を取る</B>
-        <input type="color" value={color} onChange={(e) => setColor(e.target.value)} className="h-8 w-10 rounded bg-transparent" aria-label="ペンの色" />
+        <B k={tool === 'area' ? 'main' : 'sub'} aria-pressed={tool === 'area'} onClick={() => setTool('area')}>まとめて消す</B>
+        <B k={tool === 'erase' ? 'main' : 'sub'} aria-pressed={tool === 'erase'} onClick={() => setTool('erase')}>消しゴム</B>
+        <B k={tool === 'pen' ? 'main' : 'sub'} aria-pressed={tool === 'pen'} onClick={() => setTool('pen')}>ペン</B>
+        <B k={tool === 'pick' ? 'main' : 'sub'} aria-pressed={tool === 'pick'} onClick={() => setTool('pick')}>絵から色を取る</B>
+        <input type="color" value={color} onChange={(e) => setColor(e.target.value)} className="h-8 w-10 bg-transparent" aria-label="ペンの色" />
         <div className="w-28">{tool === 'area' ? <Slide label="色の幅" value={tol} min={0} max={200} step={5} onChange={setTol} /> : <Slide label="太さ" value={size} min={1} max={8} onChange={setSize} />}</div>
-        <B disabled={!past.length} onClick={() => { setData(past[past.length - 1]); setPast(past.slice(0, -1)); }}><Undo2 size={14} /> 1つ戻す</B>
+        <B disabled={!past.length} onClick={() => { setData(past[past.length - 1]); setPast(past.slice(0, -1)); }}>1つ戻す</B>
       </div>
-      <p className="text-[11px] text-neutral-400">{tool === 'area' ? '押したところと、つながっている似た色をまとめて消します（足の間の白・影など）。消えすぎたら「1つ戻す」で「色の幅」を下げてください' : tool === 'pick' ? '絵の中の色を押すと、その色のペンになります' : 'なぞったところを1ドットずつ直します'}</p>
-      <div className="overflow-auto rounded" style={checker}>
+      <p className="gs-dim">{tool === 'area' ? '押したところと、つながっている似た色をまとめて消します（足の間の白・影など）。消えすぎたら「1つ戻す」で「色の幅」を下げてください' : tool === 'pick' ? '絵の中の色を押すと、その色のペンになります' : 'なぞったところを1ドットずつ直します'}</p>
+      <div className="overflow-auto" style={checker}>
         <div
           style={{ width: c.fw * zoom, height: c.fh * zoom, touchAction: 'none', cursor: 'crosshair' }}
           onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); painting.current = true; paint(e, true); }}
@@ -308,14 +306,14 @@ export const CharacterTab: React.FC<{ game: GameData; sel: string; onSel: (id: s
   return (
     <div className="grid gap-4 lg:grid-cols-[220px_1fr]">
       <div className="space-y-2">
-        <B k="main" className="w-full" onClick={() => setImporting(true)}><ImagePlus size={15} /> 絵・動画から作る</B>
+        <B k="main" className="w-full" onClick={() => setImporting(true)}>絵・動画から作る</B>
         {game.characters.map((x) => (
-          <button key={x.id} type="button" onClick={() => { onSel(x.id); setEditing(null); }} aria-current={x.id === c.id} className={`flex w-full items-center gap-2 rounded-xl border p-2 text-left text-sm font-bold ${x.id === c.id ? 'border-sky-500 bg-sky-950/50' : 'border-neutral-800 bg-black hover:bg-neutral-800'}`}>
+          <button key={x.id} type="button" onClick={() => { onSel(x.id); setEditing(null); }} aria-current={x.id === c.id} className="gs-item">
             <span className="flex h-10 w-12 shrink-0 items-center justify-center overflow-hidden">
               <span className="shrink-0" style={{ width: x.fw, height: x.fh, transform: `scale(${Math.min(40 / x.fh, x.frames > 1 ? 1 : 48 / x.fw)})`, backgroundImage: `url("${x.src}")`, imageRendering: 'pixelated' }} />
             </span>
             <span className="min-w-0 truncate">{x.name}</span>
-            {game.hero === x.id && <span className="ml-auto shrink-0 text-[10px] text-sky-300">主人公</span>}
+            {game.hero === x.id && <span className="ml-auto shrink-0 text-[13px] text-[#f0d592]">主人公</span>}
           </button>
         ))}
       </div>
@@ -325,29 +323,30 @@ export const CharacterTab: React.FC<{ game: GameData; sel: string; onSel: (id: s
           <PixelEditor key={editing} c={c} frames={frames} index={editing} onSave={(f) => { save({ ...c, src: joinFrames(f) }); setEditing(null); }} onClose={() => setEditing(null)} />
         ) : (
           <div className={`${cls.panel} space-y-3`}>
-            <p className="text-xs font-bold text-neutral-300">ポーズごとに、使うコマを選ぶ（なければ「構え」を使います）</p>
+            <p className="gs-title">ポーズごとに、使うコマを選ぶ</p>
+            <p className="gs-dim">選んでいないポーズは「構え」の絵になります</p>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {POSES.map((p) => {
                 const f = c.poses[p.id];
                 const shown = frames[f ?? c.poses.ready ?? 0];
                 return (
-                  <div key={p.id} className="space-y-1.5 rounded-lg border border-neutral-800 p-2">
-                    <p className="text-[11px] font-bold">{p.name}</p>
-                    <div className="flex h-[110px] items-end justify-center overflow-hidden rounded" style={checker}>
+                  <div key={p.id} className="space-y-1.5 gs-row">
+                    <p className="text-[15px]">{p.name}</p>
+                    <div className="flex h-[110px] items-end justify-center overflow-hidden" style={checker}>
                       {shown && <FrameView data={shown} className={f === undefined ? 'opacity-30' : ''} style={{ height: 110, maxWidth: '100%', objectFit: 'contain' }} />}
                     </div>
                     <div className="flex flex-wrap gap-1">
                       {Array.from({ length: c.frames }, (_, i) => (
-                        <button key={i} type="button" aria-pressed={f === i} aria-label={`${p.name}に${i + 1}コマ目を使う`} onClick={() => { const poses = { ...c.poses }; if (f === i && p.id !== 'ready') delete poses[p.id]; else poses[p.id] = i; save({ ...c, poses }); }} className={`h-7 min-w-7 rounded text-xs font-bold ${f === i ? 'bg-sky-600 text-white' : 'bg-neutral-800 text-neutral-300 hover:bg-neutral-700'}`}>{i + 1}</button>
+                        <button key={i} type="button" aria-pressed={f === i} aria-label={`${p.name}に${i + 1}コマ目を使う`} onClick={() => { const poses = { ...c.poses }; if (f === i && p.id !== 'ready') delete poses[p.id]; else poses[p.id] = i; save({ ...c, poses }); }} className="gs-key">{i + 1}</button>
                       ))}
                     </div>
                   </div>
                 );
               })}
             </div>
-            <div className="flex flex-wrap items-center gap-1.5 border-t border-neutral-800 pt-3 text-[11px] font-bold text-neutral-400">
+            <div className="flex flex-wrap items-center gap-1.5 border-t border-[#a8854a]/45 pt-3 gs-dim">
               ドットを手直しする：
-              {frames.map((_, i) => <B key={i} className="!px-2.5 !py-1.5" onClick={() => setEditing(i)}><Pencil size={12} /> {i + 1}</B>)}
+              {frames.map((_, i) => <B key={i} onClick={() => setEditing(i)}>{i + 1}</B>)}
             </div>
           </div>
         )}
@@ -360,7 +359,7 @@ export const CharacterTab: React.FC<{ game: GameData; sel: string; onSel: (id: s
           <Slide label="ビームの出るところ（上下）" value={c.mouthY} min={0} max={1} step={0.01} onChange={(mouthY) => save({ ...c, mouthY })} />
           <div className="flex gap-2 sm:col-span-2">
             <B disabled={game.hero === c.id} onClick={() => change({ ...game, hero: c.id })}>主人公にする</B>
-            {!builtin && <B k="danger" onClick={() => void remove()}><Trash2 size={14} /> このキャラを消す</B>}
+            {!builtin && <B k="danger" onClick={() => void remove()}>このキャラを消す</B>}
           </div>
         </div>
       </div>

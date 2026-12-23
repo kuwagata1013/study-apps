@@ -1,8 +1,8 @@
 // ゲーム工房「動き」：ポーズ・位置・傾きを順に並べて動きを作る。ゲームと同じ部品で動かすので、見たとおりになる
 import React, { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Copy, Play, Plus, Repeat, RotateCcw, Trash2 } from 'lucide-react';
 import { ActorView, type ActorHandle } from '../gamified/cards/ActorView';
 import { FX, MOTION_PRESETS, MOTIONS, motionOf, POSES, step, type MotionName, type Step } from '../gamified/cards/characters';
+import { LibraryScene } from '../gamified/cards/LibraryScene';
 import { characterOf, type GameData } from '../gamified/cards/gameData';
 import { B, Check, cls, Select, Slide } from './ui';
 import '../gamified/BattleScene.css';
@@ -74,40 +74,40 @@ export const MotionTab: React.FC<{ game: GameData; sel: string; onSel: (id: stri
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
-        <div className="space-y-3">
-          <div className="cb-stage bt-stage relative aspect-[8/5] overflow-hidden rounded-xl border border-neutral-700">
-            <div className="absolute inset-x-0 bottom-0 h-6 bg-black/30" />
+        <div className="min-w-0 space-y-3">
+          <div className="cb-stage gs-stage aspect-[8/5]">
+            <LibraryScene floor={0} />
             <ActorView key={foe.id} ref={other} character={foe} side={isHero ? 'right' : 'left'} at={isHero ? 72 : 19} />
             <ActorView key={`me${c.id}`} ref={me} character={c} side={isHero ? 'left' : 'right'} at={isHero ? 19 : 72} still={playing ? null : cur} />
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <B k="main" onClick={() => (playing ? stop() : void play())}><Play size={14} /> {playing ? '止める' : '動かす'}</B>
+            <B k="main" onClick={() => (playing ? stop() : void play())}>{playing ? '止める' : '動かす'}</B>
             <Check label="くり返す" value={loop} onChange={setLoop} />
             <Check label="ゆっくり" value={slow} onChange={setSlow} />
-            <span className="text-[11px] text-neutral-500">{Math.round(steps.reduce((s, x) => s + x.ms, 0)) / 1000}秒</span>
-            <B className="ml-auto" disabled={!c.motions[motion]} onClick={() => { setIndex(0); save(null); }}><RotateCcw size={13} /> 初期の動きに戻す</B>
+            <span className="gs-dim">{Math.round(steps.reduce((s, x) => s + x.ms, 0)) / 1000}秒</span>
+            <B className="ml-auto" disabled={!c.motions[motion]} onClick={() => { setIndex(0); save(null); }}>初期の動きに戻す</B>
           </div>
           {/* 並び：幅が時間の長さ */}
           <div className="flex gap-1 overflow-x-auto pb-1" role="listbox" aria-label="動きの並び">
             {steps.map((s, i) => (
-              <button key={i} type="button" role="option" aria-selected={i === index} onClick={() => { stop(); setIndex(i); }} style={{ flex: `${Math.max(60, s.ms)} 0 64px` }} className={`h-14 rounded-lg border px-1 text-left text-[10px] font-bold leading-tight ${now === i ? 'border-yellow-300 bg-yellow-900/40' : i === index ? 'border-sky-500 bg-sky-950' : 'border-neutral-700 bg-black hover:bg-neutral-800'}`}>
+              <button key={i} type="button" role="option" aria-selected={i === index} onClick={() => { stop(); setIndex(i); }} style={{ flex: `${Math.max(76, s.ms)} 0 76px` }} className={`gs-step ${now === i ? 'is-now' : ''}`}>
                 <span className="block truncate">{i + 1}. {POSES.find((p) => p.id === s.pose)?.name}</span>
-                <span className="block text-neutral-400">{s.ms / 1000}秒</span>
-                <span className="block text-rose-300">{s.hit ? '★当たる' : ''}</span>
+                <span className="block">{s.ms / 1000}秒</span>
+                <span className="block">{s.hit ? '当たる' : ''}</span>
               </button>
             ))}
           </div>
           <div className="flex flex-wrap gap-2">
-            <B disabled={steps.length >= 20} onClick={() => { save([...steps.slice(0, index + 1), step({}), ...steps.slice(index + 1)]); setIndex(index + 1); }}><Plus size={13} /> 次に足す</B>
-            <B disabled={steps.length >= 20} onClick={() => { save([...steps.slice(0, index + 1), { ...cur, hit: false }, ...steps.slice(index + 1)]); setIndex(index + 1); }}><Copy size={13} /> 写しを足す</B>
-            <B disabled={index === 0} aria-label="前へ" onClick={() => { const a = [...steps]; [a[index - 1], a[index]] = [a[index], a[index - 1]]; save(a); setIndex(index - 1); }}><ChevronLeft size={14} /></B>
-            <B disabled={index >= steps.length - 1} aria-label="後ろへ" onClick={() => { const a = [...steps]; [a[index + 1], a[index]] = [a[index], a[index + 1]]; save(a); setIndex(index + 1); }}><ChevronRight size={14} /></B>
-            <B k="danger" disabled={steps.length <= 1} onClick={() => { save(steps.filter((_, i) => i !== index)); setIndex(Math.max(0, index - 1)); }}><Trash2 size={13} /> 消す</B>
+            <B disabled={steps.length >= 20} onClick={() => { save([...steps.slice(0, index + 1), step({}), ...steps.slice(index + 1)]); setIndex(index + 1); }}>次に足す</B>
+            <B disabled={steps.length >= 20} onClick={() => { save([...steps.slice(0, index + 1), { ...cur, hit: false }, ...steps.slice(index + 1)]); setIndex(index + 1); }}>写しを足す</B>
+            <B disabled={index === 0} onClick={() => { const a = [...steps]; [a[index - 1], a[index]] = [a[index], a[index - 1]]; save(a); setIndex(index - 1); }}>前へずらす</B>
+            <B disabled={index >= steps.length - 1} onClick={() => { const a = [...steps]; [a[index + 1], a[index]] = [a[index], a[index + 1]]; save(a); setIndex(index + 1); }}>後ろへずらす</B>
+            <B k="danger" disabled={steps.length <= 1} onClick={() => { save(steps.filter((_, i) => i !== index)); setIndex(Math.max(0, index - 1)); }}>消す</B>
           </div>
         </div>
 
         <div className={`${cls.panel} space-y-2.5`}>
-          <p className="text-xs font-bold text-sky-300"><Repeat size={12} className="inline" /> {index + 1}番目の形</p>
+          <p className="gs-title">{index + 1}番目の形</p>
           <Select label="ポーズ" value={cur.pose} options={POSES} onChange={(pose) => patch({ pose })} />
           <Slide label="長さ" unit="秒" value={cur.ms / 1000} min={0.02} max={1.5} step={0.01} onChange={(v) => patch({ ms: Math.round(v * 1000) })} />
           <Slide label="前へ進む" unit="%" value={cur.x} min={-25} max={60} onChange={(x) => patch({ x })} />

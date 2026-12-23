@@ -1,6 +1,5 @@
 // ゲーム工房「カード」：数字と効果を選ぶだけで作れる。説明文は自動で付く
 import React, { useState } from 'react';
-import { Copy, Plus, Trash2 } from 'lucide-react';
 import { CardFace } from '../gamified/cards/CardFace';
 import type { CardDef, Effect, EffectKind, Trigger } from '../gamified/cards/engine';
 import type { GameData } from '../gamified/cards/gameData';
@@ -36,14 +35,14 @@ export const CardTab: React.FC<{ game: GameData; change: (g: GameData) => void }
   const view = (id: string, up = false) => ({ uid: 0, id, up });
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_380px]">
-      <div className="space-y-2 max-lg:order-2">
+      <div className="space-y-4 max-lg:order-2">
         <div className="flex items-center justify-between">
-          <p className="text-xs font-bold text-neutral-400">{game.cards.length}種類・最初のデッキ {deck}枚</p>
-          <B k="main" onClick={() => add({ id: '', name: '新しいカード', type: 'attack', cost: 1, min: 4, max: 7, hits: 1, effects: [], starter: 0, rarity: 'common', icon: 'Star' })}><Plus size={14} /> 新しいカード</B>
+          <p className="gs-dim">{game.cards.length}種類（最初のデッキは {deck}枚）</p>
+          <B k="main" onClick={() => add({ id: '', name: '新しいカード', type: 'attack', cost: 1, min: 4, max: 7, hits: 1, effects: [], starter: 0, rarity: 'common', icon: 'Star' })}>新しいカード</B>
         </div>
-        <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
+        <div className="gs-cards">
           {game.cards.map((x) => (
-            <button key={x.id} type="button" aria-pressed={x.id === c.id} aria-label={x.name} onClick={() => setSel(x.id)} className={`${x.id === c.id ? 'outline-3 outline-offset-2 outline-sky-400' : 'hover:brightness-125'}`}>
+            <button key={x.id} type="button" aria-pressed={x.id === c.id} aria-label={x.name} onClick={() => setSel(x.id)}>
               <CardFace rules={game} inst={view(x.id)} />
             </button>
           ))}
@@ -52,8 +51,8 @@ export const CardTab: React.FC<{ game: GameData; change: (g: GameData) => void }
 
       <div className={`${cls.panel} space-y-3 self-start`}>
         <div className="flex justify-center gap-3">
-          <div className="text-center text-[10px] text-neutral-400"><div className="w-[150px]"><CardFace rules={game} inst={view(c.id)} /></div>ふつう</div>
-          <div className="text-center text-[10px] text-neutral-400"><div className="w-[150px]"><CardFace rules={game} inst={view(c.id, true)} /></div>きたえた後（自動）</div>
+          <div className="text-center gs-dim"><div className="w-[136px]"><CardFace rules={game} inst={view(c.id)} /></div>ふつう</div>
+          <div className="text-center gs-dim"><div className="w-[136px]"><CardFace rules={game} inst={view(c.id, true)} /></div>きたえた後（自動）</div>
         </div>
         <Text label="名前" value={c.name} max={12} onChange={(name) => save({ name })} />
         <div className="grid grid-cols-2 gap-3">
@@ -71,21 +70,21 @@ export const CardTab: React.FC<{ game: GameData; change: (g: GameData) => void }
           </>
         )}
         <div className="space-y-2">
-          <p className="text-[11px] font-bold text-neutral-400">効果</p>
+          <p className="gs-title">効果</p>
           {c.effects.map((e, i) => {
             const set = (p: Partial<Effect>) => effects(c.effects.map((x, j) => (j === i ? { ...x, ...p } : x)));
             return (
-              <div key={i} className="flex items-end gap-2 rounded-lg border border-neutral-800 p-2">
-                <div className="min-w-0 flex-1 space-y-1.5">
+              <div key={i} className="flex flex-wrap items-end justify-between gap-2 gs-row">
+                <div className="w-full space-y-2">
                   <Select label="" value={e.kind} options={KINDS} onChange={(kind) => set({ kind })} />
                   {c.type === 'attack' && <Select label="" value={e.on} options={WHEN} onChange={(on) => set({ on })} />}
                 </div>
                 <Num label="" value={e.n} min={1} onChange={(n) => set({ n })} />
-                <B k="danger" className="!px-2" aria-label="効果を消す" onClick={() => effects(c.effects.filter((_, j) => j !== i))}><Trash2 size={13} /></B>
+                <B k="danger" aria-label="効果を消す" onClick={() => effects(c.effects.filter((_, j) => j !== i))}>消す</B>
               </div>
             );
           })}
-          <B disabled={c.effects.length >= 5} onClick={() => effects([...c.effects, { on: 'use', kind: 'block', n: 5 }])}><Plus size={13} /> 効果を足す</B>
+          <B disabled={c.effects.length >= 5} onClick={() => effects([...c.effects, { on: 'use', kind: 'block', n: 5 }])}>効果を足す</B>
         </div>
         {c.type !== 'power' && <Check label="使うとこの戦いでは消える" value={!!c.exhaust} onChange={(v) => save({ exhaust: v || undefined })} />}
         <div className="grid grid-cols-2 gap-3">
@@ -93,16 +92,16 @@ export const CardTab: React.FC<{ game: GameData; change: (g: GameData) => void }
           <Num label="最初のデッキの枚数" value={c.starter} max={10} onChange={(starter) => deck - c.starter + starter >= 5 && save({ starter })} />
         </div>
         <div>
-          <p className="mb-1 text-[11px] font-bold text-neutral-400">アイコン</p>
-          <div className="grid max-h-32 grid-cols-8 gap-1 overflow-y-auto">
+          <p className="mb-1 gs-dim">絵</p>
+          <div className="grid max-h-[180px] grid-cols-7 gap-1 overflow-y-auto">
             {Object.keys(ICONS).map((k) => (
-              <button key={k} type="button" aria-label={k} aria-pressed={c.icon === k} onClick={() => save({ icon: k })} className={`flex h-9 items-center justify-center rounded ${c.icon === k ? 'bg-sky-600' : 'bg-neutral-800 hover:bg-neutral-700'}`}><PixelIcon name={k} className="block h-6 w-6" /></button>
+              <button key={k} type="button" aria-label={k} aria-pressed={c.icon === k} onClick={() => save({ icon: k })} className="gs-icon"><PixelIcon name={k} className="block h-8 w-8" /></button>
             ))}
           </div>
         </div>
-        <div className="flex gap-2 border-t border-neutral-800 pt-3">
-          <B onClick={() => add({ ...c, name: c.name, starter: 0 })}><Copy size={13} /> 写しを作る</B>
-          <B k="danger" onClick={() => void remove()}><Trash2 size={13} /> 消す</B>
+        <div className="flex gap-2 border-t border-[#a8854a]/45 pt-3">
+          <B onClick={() => add({ ...c, name: c.name, starter: 0 })}>写しを作る</B>
+          <B k="danger" onClick={() => void remove()}>消す</B>
         </div>
       </div>
     </div>

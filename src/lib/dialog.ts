@@ -1,6 +1,6 @@
 // アプリ内のポップアップ（ブラウザ標準の alert / confirm / prompt の代わり）
 // どこからでも呼べる。画面には components/DialogHost が1つずつ順番に出す
-export type DialogTheme = 'light' | 'game' | 'admin';
+export type DialogTheme = 'light' | 'game' | 'admin' | 'library';
 export type DialogIcon = 'gift' | 'gem' | 'flame' | 'trophy' | 'level' | 'record';
 
 export interface AlertOptions {

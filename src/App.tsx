@@ -276,8 +276,8 @@ export const App: React.FC = () => {
   // 行動データに現在のモードを付ける。ポップアップの見た目もモードに合わせる
   useEffect(() => {
     setEventMode(mode);
-    setDialogTheme(mode === 'gamified' ? 'game' : mode === 'admin' ? 'admin' : 'light');
-  }, [mode]);
+    setDialogTheme(studio ? 'library' : mode === 'gamified' ? 'game' : mode === 'admin' ? 'admin' : 'light');
+  }, [mode, studio]);
 
   // モード選択処理
   const handleSelectMode = (selectedMode: 'simple' | 'gamified') => {
