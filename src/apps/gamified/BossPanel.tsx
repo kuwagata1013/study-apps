@@ -133,7 +133,7 @@ export const BossPanel: React.FC<{
   current: BossWeek;
   previous: BossWeek;
   onClaim: (week: BossWeek, el: HTMLElement) => void;
-  onPlayBreak?: () => void; // 休憩バトル（試作）を開く
+  onPlayBreak?: () => void; // カードバトル（試作）を開く
 }> = ({ uid, current, previous, onClaim, onPlayBreak }) => (
   <div className="relative bg-[#312117]/90 rounded-xl p-5 md:p-6 shadow-xl border border-[#fdd69f]/20 space-y-3">
     <h2 className="text-base font-bold text-white flex items-center gap-2">
@@ -147,8 +147,8 @@ export const BossPanel: React.FC<{
         onClick={onPlayBreak}
         className="w-full flex items-center justify-center gap-2 rounded-lg border border-[#fdd69f]/40 bg-[#fdd69f]/10 px-3 py-2.5 text-sm font-black text-[#fdd69f] hover:bg-[#fdd69f]/20"
       >
-        <Gamepad2 size={16} /> 休憩バトル（試作）
-        <span className="text-[10px] font-bold text-[#fdd69f]/60">90秒のタイミングゲーム</span>
+        <Gamepad2 size={16} /> カードバトル（試作）
+        <span className="text-[10px] font-bold text-[#fdd69f]/60">休憩に3〜5分</span>
       </button>
     )}
     <p className="text-[10px] text-white/40 leading-relaxed">

@@ -25,6 +25,7 @@ import StartApp from './apps/start/StartApp';
 import GamifiedApp from './apps/gamified/GamifiedApp';
 import SimpleApp from './apps/simple/SimpleApp';
 import AdminApp from './apps/admin/AdminApp';
+import StudioApp from './apps/studio/StudioApp';
 import { pullProgress, startProgressSync } from './lib/progressSync';
 import NameSetup from './apps/start/NameSetup';
 import { claimPlayerName, getCachedName, loadMyName } from './lib/players';
@@ -46,6 +47,13 @@ export const App: React.FC = () => {
   // ログイン状態がわかったか（わかる前は「未ログイン」と区別がつかないため）
   const [authReady, setAuthReady] = useState(false);
   // 前回選んだモードを最初の描画から使う（参加者IDが未入力の場合はスタート画面で入力してもらう）
+  // ゲーム工房（URL の最後が #studio のとき。端末の中だけで動くので、ログインはいらない）
+  const [studio, setStudio] = useState(() => window.location.hash === '#studio');
+  useEffect(() => {
+    const onHash = () => setStudio(window.location.hash === '#studio');
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
   const [mode, setMode] = useState<AppMode>(() => {
     const savedMode = localStorage.getItem('study_app_preferred_mode');
     return (savedMode === 'simple' || savedMode === 'gamified') && isValidParticipantId(getParticipantId())
@@ -338,6 +346,17 @@ export const App: React.FC = () => {
       console.error('ログアウトエラー:', error);
     }
   };
+
+  if (studio) {
+    return (
+      <StudioApp
+        onExit={() => {
+          window.history.replaceState(null, '', window.location.pathname + window.location.search);
+          setStudio(false);
+        }}
+      />
+    );
+  }
 
   // ログインしていて名前がまだなら、先に名前を決めてもらう
   // （スタート画面では「プレイヤー名」のステップで決める。管理者画面は除く）

@@ -1,7 +1,7 @@
 // 管理画面
 // タブ：お問い合わせ／研究データ／参加者（発行・一覧・管理者）／グループ／設定（クエスト・BGM と効果音の差し替え・オフライン版）
 import React, { useEffect, useState } from 'react';
-import { Database, Download, Inbox, LogOut, Settings, Shield, Users, UsersRound } from 'lucide-react';
+import { Database, Download, Inbox, LogOut, Settings, Shield, Users, UsersRound, Wrench } from 'lucide-react';
 import ResearchDataPanel from './ResearchDataPanel';
 import ParticipantAccountsPanel from './ParticipantAccountsPanel';
 import IssueAccountsForm from './IssueAccountsForm';
@@ -126,6 +126,20 @@ export const AdminApp: React.FC<AdminAppProps> = ({ onExitAdmin }) => {
           <>
             <QuestSettingsPanel />
             <SoundSettingsPanel />
+            <div className="bg-black rounded-3xl p-5 border border-neutral-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-1">
+                <h2 className="text-sm font-bold text-white">ゲーム工房</h2>
+                <p className="text-[11px] text-neutral-400 leading-relaxed">
+                  カードバトルのキャラ・動き・カード・敵を作る道具です。絵や動画を入れると、背景を消してドット絵にします。作ったものはこの端末にだけ保存され、参加者のゲームは変わりません。
+                </p>
+              </div>
+              <button
+                onClick={() => (window.location.hash = '#studio')}
+                className="shrink-0 px-4 py-2.5 bg-sky-600 hover:bg-sky-500 text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5"
+              >
+                <Wrench size={14} /> 工房を開く
+              </button>
+            </div>
             {/* オフライン版のダウンロード（npm run build で一緒に作られる。オフライン版自身と開発中は出さない） */}
             {import.meta.env.PROD && import.meta.env.MODE !== 'offline' && (
               <div className="bg-black rounded-3xl p-5 border border-neutral-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">

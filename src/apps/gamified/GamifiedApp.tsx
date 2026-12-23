@@ -37,7 +37,8 @@ import GameStats from './GameStats';
 import AchievementsPanel from './AchievementsPanel';
 import BossPanel from './BossPanel';
 import BattleScene, { type BattleInfo } from './BattleScene';
-import BreakBattle from './BreakBattle';
+import { CardBattle } from './cards/CardBattle';
+import { GAME } from './cards/gameData';
 import { preloadBattleSprites } from './battleSprites';
 import { achievementStats, ACHIEVEMENTS, loadSeenAchievements, saveSeenAchievements, unlockedIds } from './achievements';
 import { BOSS_REWARD_EXP, bossNotified, bossWeeks, loadBossWins, saveBossWins, setBossNotified, type BossWeek } from './weeklyBoss';
@@ -280,7 +281,7 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
   const [dataReady, setDataReady] = useState(false);
   // 記録したときのボスとの戦闘の演出
   const [battle, setBattle] = useState<BattleInfo | null>(null);
-  const [breakOpen, setBreakOpen] = useState(false); // 休憩バトル（試作）
+  const [breakOpen, setBreakOpen] = useState(false); // カードバトル（休憩に遊ぶ。試作）
 
   // 5. BGM関連ステート
   const {
@@ -913,8 +914,10 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
 
       {/* ===== 画面いっぱいのステージ（ほかのタブを開いている間も後ろで動き続ける） ===== */}
       {breakOpen && (
-        <BreakBattle
-          boss={boss.current.boss}
+        <CardBattle
+          game={GAME}
+          saveKey={`card_battle_run_${uid ?? 'guest'}`}
+          bossName={boss.current.boss.name}
           onClose={() => setBreakOpen(false)}
           background={<ForestBackground moving={false} scene={scene} scenery={scenery} />}
         />
