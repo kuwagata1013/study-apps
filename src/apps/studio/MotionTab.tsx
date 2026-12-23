@@ -75,7 +75,7 @@ export const MotionTab: React.FC<{ game: GameData; sel: string; onSel: (id: stri
 
       <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
         <div className="space-y-3">
-          <div className="cb-stage bt-stage relative h-[250px] sm:h-[290px] overflow-hidden rounded-xl border border-neutral-700">
+          <div className="cb-stage bt-stage relative aspect-[8/5] overflow-hidden rounded-xl border border-neutral-700">
             <div className="absolute inset-x-0 bottom-0 h-6 bg-black/30" />
             <ActorView key={foe.id} ref={other} character={foe} side={isHero ? 'right' : 'left'} at={isHero ? 72 : 19} />
             <ActorView key={`me${c.id}`} ref={me} character={c} side={isHero ? 'left' : 'right'} at={isHero ? 19 : 72} still={playing ? null : cur} />

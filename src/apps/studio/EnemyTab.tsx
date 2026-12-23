@@ -146,7 +146,7 @@ export const EnemyTab: React.FC<{ game: GameData; change: (g: GameData) => void;
       <div className="space-y-4">
         <Balance game={game} />
         <div className={`${cls.panel} grid gap-4 md:grid-cols-[240px_1fr]`}>
-          <div className="cb-stage bt-stage relative h-[200px] overflow-hidden rounded-xl">
+          <div className="cb-stage bt-stage relative aspect-[6/5] self-start overflow-hidden rounded-xl">
             <ActorView key={`${e.id}${e.character}`} character={characterOf(game, e.character)} side="right" at={55} hue={e.hue} scale={e.scale} />
           </div>
           <div className="grid grid-cols-2 gap-3">

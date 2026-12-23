@@ -74,7 +74,7 @@ export const ActorView: React.FC<{
   const frame = c.poses[pose] ?? c.poses.ready ?? 0;
   const dir = side === 'left' ? 1 : -1;
   const flip = (c.facing === 'right') !== (side === 'left');
-  const dot = `calc(${c.dot * scale}px * var(--u, 1))`;
+  const dot = `calc(${c.dot * scale} * var(--px, 1px))`;
   const px = (n: number) => `calc(${n} * ${dot})`;
   const body = flip ? c.fw - c.bodyX : c.bodyX;
   const transform = s ? `translate(${s.x * dir}cqw, calc(${-s.y} * ${dot})) rotate(${s.rot * dir}deg) scale(${s.sx}, ${s.sy})` : 'translate(0cqw, 0px)';
@@ -97,7 +97,7 @@ export const ActorView: React.FC<{
         <div className={`w-full h-full ${s ? '' : 'cb-breathe'} ${s?.shake ? 'cb-tremble' : ''} ${s?.flash ? 'cb-flash' : ''}`} style={{ transformOrigin: `${px(body)} 100%` }}>
           <div className="w-full h-full" style={art} />
         </div>
-        {dizzy && <span className="cb-dizzy" style={{ left: px(body) }}>💫</span>}
+        {dizzy && <span className="cb-dizzy" style={{ left: px(body) }} />}
         {s && s.fx !== 'none' && (
           <div key={cur.key} className="absolute" style={{ left: `${mx * 100}%`, top: `${c.mouthY * 100}%`, transform: dir === 1 ? 'scaleX(-1)' : undefined }}>
             {s.fx === 'charge' && (
@@ -120,7 +120,7 @@ export const ActorView: React.FC<{
         {s && (s.fx === 'slash' || s.fx === 'burst') && (
           <div key={`h${cur.key}`} className="absolute" style={{ left: `calc(${px(body)} + ${dir * 24}cqw)`, bottom: '38%', transform: dir === 1 ? undefined : 'scaleX(-1)' }}>
             {s.fx === 'slash' && (
-              <svg className="bt-slash absolute -left-[70px] -top-[80px]" width="150" height="150" viewBox="0 0 150 150">
+              <svg className="bt-slash cb-slash" viewBox="0 0 150 150">
                 <path className="bt-slash-glow" pathLength={100} d="M20 18 Q 140 40 118 134" />
                 <path className="bt-slash-core" pathLength={100} d="M20 18 Q 140 40 118 134" />
               </svg>

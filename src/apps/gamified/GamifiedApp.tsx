@@ -919,7 +919,6 @@ export const GamifiedApp: React.FC<GamifiedAppProps> = ({
           saveKey={`card_battle_run_${uid ?? 'guest'}`}
           bossName={boss.current.boss.name}
           onClose={() => setBreakOpen(false)}
-          background={<ForestBackground moving={false} scene={scene} scenery={scenery} />}
         />
       )}
       {battle && (

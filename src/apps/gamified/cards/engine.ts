@@ -210,11 +210,11 @@ const EFFECT_TEXT: Record<EffectKind, (n: number) => string> = {
   block: (n) => `守り ${n}`,
   draw: (n) => `${n}枚引く`,
   energy: (n) => `気力 +${n}`,
-  focus: (n) => `集中 +${n}（この戦いの間、攻撃の数字 +${n}）`,
+  focus: (n) => `この戦いの間、攻撃の数字 +${n}`,
   next: (n) => `次の攻撃の数字 +${n}`,
   heal: (n) => `体力 +${n}`,
   hurt: (n) => `体力を ${n} 失う`,
-  weak: (n) => `敵を弱点 ${n}（${n}ターンの間、受けるダメージ1.5倍）`,
+  weak: (n) => `${n}ターンの間、敵が受けるダメージ1.5倍`,
   stagger: (n) => `体幹を ${n} けずる`,
   sleepy: (n) => `捨て札に「眠気」を ${n}枚入れる`,
   grow: (n) => `使うたび、このカードの数字 +${n}`,
@@ -227,7 +227,7 @@ export const cardText = (c: CardDef, range: [number, number] = [c.min, c.max]): 
   const out: string[] = [];
   if (c.type === 'attack') out.push(c.fromBlock ? 'いまの守りの値で攻撃' : `${range[0]}〜${range[1]} で攻撃${c.hits > 1 ? `（${c.hits}回。打ち合うのは最初の1回）` : ''}`);
   for (const e of c.effects) out.push(TRIGGER_TEXT[e.on] + EFFECT_TEXT[e.kind](e.n));
-  if (c.type === 'power') out.push('（この戦いの間ずっと）');
+  if (c.type === 'power') out.push('この戦いの間ずっと続く');
   else if (c.exhaust) out.push('使うとこの戦いでは消える');
   return out;
 };

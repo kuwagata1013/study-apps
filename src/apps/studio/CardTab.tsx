@@ -4,7 +4,7 @@ import { Copy, Plus, Trash2 } from 'lucide-react';
 import { CardFace } from '../gamified/cards/CardFace';
 import type { CardDef, Effect, EffectKind, Trigger } from '../gamified/cards/engine';
 import type { GameData } from '../gamified/cards/gameData';
-import { CardIcon, ICONS } from '../gamified/cards/icons';
+import { ICONS, PixelIcon } from '../gamified/cards/icons';
 import { showAlert, showConfirm } from '../../lib/dialog';
 import { newId } from './store';
 import { B, Check, cls, Num, Select, Text } from './ui';
@@ -43,7 +43,7 @@ export const CardTab: React.FC<{ game: GameData; change: (g: GameData) => void }
         </div>
         <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
           {game.cards.map((x) => (
-            <button key={x.id} type="button" aria-pressed={x.id === c.id} aria-label={x.name} onClick={() => setSel(x.id)} className={`h-[112px] rounded-lg ${x.id === c.id ? 'outline-3 outline-sky-400' : 'hover:brightness-125'}`}>
+            <button key={x.id} type="button" aria-pressed={x.id === c.id} aria-label={x.name} onClick={() => setSel(x.id)} className={`${x.id === c.id ? 'outline-3 outline-offset-2 outline-sky-400' : 'hover:brightness-125'}`}>
               <CardFace rules={game} inst={view(x.id)} />
             </button>
           ))}
@@ -52,8 +52,8 @@ export const CardTab: React.FC<{ game: GameData; change: (g: GameData) => void }
 
       <div className={`${cls.panel} space-y-3 self-start`}>
         <div className="flex justify-center gap-3">
-          <div className="text-center text-[10px] text-neutral-400"><div className="h-[205px] w-[130px]"><CardFace rules={game} inst={view(c.id)} big /></div>ふつう</div>
-          <div className="text-center text-[10px] text-neutral-400"><div className="h-[205px] w-[130px]"><CardFace rules={game} inst={view(c.id, true)} big /></div>きたえた後（自動）</div>
+          <div className="text-center text-[10px] text-neutral-400"><div className="w-[150px]"><CardFace rules={game} inst={view(c.id)} /></div>ふつう</div>
+          <div className="text-center text-[10px] text-neutral-400"><div className="w-[150px]"><CardFace rules={game} inst={view(c.id, true)} /></div>きたえた後（自動）</div>
         </div>
         <Text label="名前" value={c.name} max={12} onChange={(name) => save({ name })} />
         <div className="grid grid-cols-2 gap-3">
@@ -96,7 +96,7 @@ export const CardTab: React.FC<{ game: GameData; change: (g: GameData) => void }
           <p className="mb-1 text-[11px] font-bold text-neutral-400">アイコン</p>
           <div className="grid max-h-32 grid-cols-8 gap-1 overflow-y-auto">
             {Object.keys(ICONS).map((k) => (
-              <button key={k} type="button" aria-label={k} aria-pressed={c.icon === k} onClick={() => save({ icon: k })} className={`flex h-9 items-center justify-center rounded ${c.icon === k ? 'bg-sky-600' : 'bg-neutral-800 hover:bg-neutral-700'}`}><CardIcon name={k} size={17} /></button>
+              <button key={k} type="button" aria-label={k} aria-pressed={c.icon === k} onClick={() => save({ icon: k })} className={`flex h-9 items-center justify-center rounded ${c.icon === k ? 'bg-sky-600' : 'bg-neutral-800 hover:bg-neutral-700'}`}><PixelIcon name={k} className="block h-6 w-6" /></button>
             ))}
           </div>
         </div>
